@@ -13,6 +13,10 @@ import {
 } from 'lucide-react';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useSiteSettings } from '../context/SiteSettingsContext';
+import {
+  TetBanhChungSealIcon,
+  TetBlossomBranchSvg,
+} from '../components/Tet2027Theme';
 import { adminSaveSettings, adminUploadImage } from '../services/api';
 import type { HeroSlideConfig, SiteSettings, StatItemConfig } from '../types/shop';
 import {
@@ -387,19 +391,35 @@ export function BannersAndStoryTab({ showToast }: BannersAndStoryTabProps) {
                   </p>
 
                   <div className="mt-3 flex items-center gap-2">
-                    <span className="px-2.5 py-1 rounded-[3px] bg-[#283E30] text-[#FFFFFF] text-[10px] font-medium">
+                    <span
+                      className={`px-2.5 py-1 rounded-[3px] text-[10px] font-medium ${
+                        settings.tetThemeEnabled
+                          ? 'bg-[#9E1B1B] border border-[#E5B84B]/65 text-[#FFF9EC]'
+                          : 'bg-[#283E30] text-[#FFFFFF]'
+                      }`}
+                    >
                       Xem món nổi bật
                     </span>
-                    <span className="px-2.5 py-1 rounded-[3px] bg-[#181B19]/75 border border-[#FFFFFF]/65 text-[#FFFFFF] text-[10px] font-medium">
+                    <span
+                      className={`px-2.5 py-1 rounded-[3px] border text-[10px] font-medium ${
+                        settings.tetThemeEnabled
+                          ? 'bg-[#5E1212]/80 border-[#E5B84B]/50 text-[#FFF9EC]'
+                          : 'bg-[#181B19]/75 border-[#FFFFFF]/65 text-[#FFFFFF]'
+                      }`}
+                    >
                       Xem giờ ra lò
                     </span>
                   </div>
                 </div>
 
-                {/* Con dấu mộc tròn xoay góc phải dưới cập nhật theo từng phím gõ */}
+                {/* Con dấu mộc tròn xoay góc phải dưới (tự đồng bộ bản Tết / bản thường) */}
                 <div
                   aria-hidden="true"
-                  className="absolute right-3 bottom-3 sm:right-5 sm:bottom-4 z-10 w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#181B19]/55 border border-[#FFFFFF]/25 flex items-center justify-center"
+                  className={`absolute right-3 bottom-3 sm:right-5 sm:bottom-4 z-10 w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center shadow-md ${
+                    settings.tetThemeEnabled
+                      ? 'bg-[#8E1515]/90 border-2 border-[#E5B84B]'
+                      : 'bg-[#181B19]/75 border border-[#FFFFFF]/35'
+                  }`}
                 >
                   <svg viewBox="0 0 120 120" className="w-14 h-14 sm:w-18 sm:h-18 seal-spin">
                     <defs>
@@ -409,16 +429,21 @@ export function BannersAndStoryTab({ showToast }: BannersAndStoryTabProps) {
                       />
                     </defs>
                     <text
-                      fill="#FFFFFF"
+                      fill={settings.tetThemeEnabled ? '#F7D57E' : '#FFFFFF'}
                       fontSize="8.3"
                       fontWeight="600"
                       letterSpacing="2.1px"
                     >
                       <textPath href="#adminBannerPreviewSeal" startOffset="0%">
-                        {form.sealText || 'LÀM TƯƠI MỖI SÁNG · GÓI LÁ CHUỐI ·'}
+                        {settings.tetThemeEnabled
+                          ? 'XUÂN ĐINH MÙI 2027 · GIÒ LỄ BUỘC LẠT ĐỎ · '
+                          : form.sealText || 'LÀM TƯƠI MỖI SÁNG · GÓI LÁ CHUỐI ·'}
                       </textPath>
                     </text>
                   </svg>
+                  {settings.tetThemeEnabled && (
+                    <TetBanhChungSealIcon className="absolute w-6 h-6 sm:w-7 sm:h-7" />
+                  )}
                 </div>
               </div>
 
@@ -606,6 +631,13 @@ export function BannersAndStoryTab({ showToast }: BannersAndStoryTabProps) {
                   placeholder="LÀM TƯƠI MỖI SÁNG · GÓI LÁ CHUỐI ·"
                   className={ADMIN_INPUT_CLASS}
                 />
+                {settings.tetThemeEnabled && (
+                  <p className="m-0 mt-1.5 text-[11.5px] text-[#9E1B1B]">
+                    Đang bật <strong>Giao diện Tết 2027</strong>: con dấu tự
+                    chuyển sang bản Tết Đinh Mùi + Bánh chưng. Dòng chữ trên áp
+                    dụng khi bạn chuyển về <strong>Bản cũ</strong>.
+                  </p>
+                )}
               </div>
             </div>
           </div>
@@ -614,14 +646,43 @@ export function BannersAndStoryTab({ showToast }: BannersAndStoryTabProps) {
 
       {/* Khối 2: Dải 4 Con số nổi bật dưới Banner */}
       <div className="bg-[#FFFFFF] rounded-[12px] p-5 sm:p-7 border border-[#222423]/8 shadow-2xs space-y-5">
-        <div>
-          <p className="m-0 text-[11px] uppercase tracking-[0.14em] font-semibold text-[#283E30]">
-            CHỈ SỐ TIN CẬY
-          </p>
-          <h3 className="m-0 mt-0.5 font-serif text-[20px] sm:text-[22px] text-[#222423]">
-            4 Con số nổi bật dưới Banner
-          </h3>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="m-0 text-[11px] uppercase tracking-[0.14em] font-semibold text-[#283E30]">
+              CHỈ SỐ TIN CẬY
+            </p>
+            <h3 className="m-0 mt-0.5 font-serif text-[20px] sm:text-[22px] text-[#222423]">
+              4 Con số nổi bật dưới Banner
+            </h3>
+          </div>
+          {settings.tetThemeEnabled && (
+            <span className="px-2.5 py-1 rounded-full bg-[#9E1B1B]/10 border border-[#9E1B1B]/25 text-[#9E1B1B] text-[11.5px] font-semibold">
+              Đang thay bằng 4 ô Đếm ngược Tết 2027
+            </span>
+          )}
         </div>
+
+        {settings.tetThemeEnabled && (
+          <div className="p-3.5 rounded-[10px] bg-[#FDF7EC] border border-[#D4A024]/45 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[12.5px] text-[#4A4D4A]">
+            <p className="m-0 leading-[1.55]">
+              Khi đang bật <strong className="text-[#9E1B1B]">Giao diện Tết 2027</strong>,
+              vị trí ngay dưới Banner tự động hiển thị{' '}
+              <strong className="text-[#222423]">4 ô Đếm ngược Giao Thừa (Ngày · Giờ · Phút · Giây)</strong>.
+              4 con số bên dưới sẽ hiển thị lại khi bạn chuyển sang{' '}
+              <strong className="text-[#222423]">Bản cũ</strong>.
+            </p>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {['Ngày', 'Giờ', 'Phút', 'Giây'].map((u) => (
+                <span
+                  key={u}
+                  className="px-2 py-1 rounded-[5px] bg-[#FFFDF8] border border-[#D4A024]/50 text-[#9E1B1B] text-[11px] font-bold"
+                >
+                  00 {u}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {form.stats.map((stat, idx) => {
@@ -711,14 +772,67 @@ export function BannersAndStoryTab({ showToast }: BannersAndStoryTabProps) {
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          {/* Trái (5/12): Khung ảnh Chuyện Bếp */}
+          {/* Trái (5/12): Xem trước mục Chuyện Bếp trực tiếp + Tải ảnh */}
           <div className="xl:col-span-5 space-y-3.5 min-w-0">
-            <div className="aspect-[4/3] w-full rounded-[10px] overflow-hidden bg-[#EFECE4] border border-[#222423]/12 shadow-xs">
-              <img
-                src={form.aboutImageUrl}
-                alt="Ảnh minh họa Chuyện Bếp"
-                className="w-full h-full object-cover block"
-              />
+            <div
+              className={`relative overflow-hidden rounded-[10px] p-4 border space-y-3 ${
+                settings.tetThemeEnabled
+                  ? 'bg-[#FDF7EC] border-[#D4A024]/45'
+                  : 'bg-[#F7F5F0] border-[#222423]/12'
+              }`}
+            >
+              {settings.tetThemeEnabled && (
+                <TetBlossomBranchSvg
+                  variant="dao"
+                  className="pointer-events-none absolute top-0 right-0 w-28 h-20 opacity-80"
+                />
+              )}
+              <div className="relative z-10 space-y-1.5">
+                <p
+                  className={`m-0 text-[10px] uppercase tracking-[0.14em] font-semibold ${
+                    settings.tetThemeEnabled ? 'text-[#9E1B1B]' : 'text-[#283E30]'
+                  }`}
+                >
+                  ✦ XEM TRƯỚC CHUYỆN BẾP
+                </p>
+                <p className="m-0 font-serif text-[17px] leading-[1.25] font-semibold text-[#222423]">
+                  {form.aboutTitleLine1 || 'Tiêu đề dòng 1'}{' '}
+                  {form.aboutTitleLine2}
+                </p>
+                {form.aboutLead1.trim() && (
+                  <p className="m-0 text-[12px] leading-[1.5] text-[#4A4D4A] line-clamp-2">
+                    {form.aboutLead1}
+                  </p>
+                )}
+              </div>
+
+              <div className="aspect-[4/3] w-full rounded-[8px] overflow-hidden bg-[#EFECE4] border border-[#222423]/12 shadow-xs">
+                <img
+                  src={form.aboutImageUrl}
+                  alt="Ảnh minh họa Chuyện Bếp"
+                  className="w-full h-full object-cover block"
+                />
+              </div>
+
+              {form.aboutBullets.filter((b) => b.trim()).length > 0 && (
+                <ul className="list-none m-0 p-0 space-y-1 text-[11.5px] text-[#4A4D4A]">
+                  {form.aboutBullets
+                    .filter((b) => b.trim())
+                    .slice(0, 3)
+                    .map((b, i) => (
+                      <li key={i} className="flex items-start gap-1.5">
+                        <Check
+                          className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${
+                            settings.tetThemeEnabled
+                              ? 'text-[#9E1B1B]'
+                              : 'text-[#283E30]'
+                          }`}
+                        />
+                        <span className="line-clamp-1">{b}</span>
+                      </li>
+                    ))}
+                </ul>
+              )}
             </div>
 
             <label className="btn-step w-full h-10 px-4 rounded-[8px] bg-[#283E30] hover:bg-[#1E3024] text-[#FFFFFF] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer">

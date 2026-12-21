@@ -1,14 +1,25 @@
 import { Logger } from '@nestjs/common';
 import sql, { type ConnectionPool } from 'mssql';
+import { mkdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import { SQLITE_DB_PATH } from '../common/paths.js';
 
 const logger = new Logger('DatabaseBootstrap');
 
 export async function ensureDatabaseExists(): Promise<boolean> {
   if (process.env.DB_OFFLINE_FALLBACK === 'true') {
     logger.warn(
-      'DB_OFFLINE_FALLBACK=true được cấu hình sẵn — sử dụng kho dữ liệu cục bộ backend/data/local-store.json.',
+      'DB_OFFLINE_FALLBACK=true được cấu hình sẵn — sử dụng kho dữ liệu cục bộ JSON.',
     );
     return false;
+  }
+
+  const dbType = (process.env.DB_TYPE ?? 'sqlite').trim().toLowerCase();
+  if (dbType === 'sqlite' || dbType === 'better-sqlite3') {
+    const dbPath = process.env.DB_PATH?.trim() || SQLITE_DB_PATH;
+    await mkdir(dirname(dbPath), { recursive: true });
+    logger.log(`SQLite sẵn sàng — Tệp cơ sở dữ liệu: ${dbPath}`);
+    return true;
   }
 
   const host = process.env.DB_HOST ?? 'localhost';
@@ -65,7 +76,7 @@ export async function ensureDatabaseExists(): Promise<boolean> {
     process.env.DB_OFFLINE_FALLBACK = 'true';
     const message = error instanceof Error ? error.message : String(error);
     logger.warn(
-      `Không kết nối được SQL Server (${message}) -> Tự động chuyển sang chế độ lưu trữ JSON cục bộ (backend/data/local-store.json) để Backend API hoạt động đầy đủ.`,
+      `Không kết nối được SQL Server (${message}) -> Chuyển sang kho lưu trữ JSON cục bộ.`,
     );
     return false;
   } finally {

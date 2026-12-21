@@ -26,14 +26,19 @@ async function bootstrap() {
   app.use(json({ limit: '100kb' }));
   app.use(urlencoded({ extended: true, limit: '100kb' }));
 
-  const corsOriginEnv = process.env.CORS_ORIGIN ?? 'http://localhost:9999';
+  const corsOriginEnv = (process.env.CORS_ORIGIN ?? 'http://localhost:9999').trim();
   const allowedOrigins = corsOriginEnv
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean);
+  const useWildcardCors = corsOriginEnv === '*' || corsOriginEnv === 'reflect';
 
   app.enableCors({
-    origin: allowedOrigins.length > 0 ? allowedOrigins : ['http://localhost:9999'],
+    origin: useWildcardCors
+      ? true
+      : allowedOrigins.length > 0
+        ? allowedOrigins
+        : ['http://localhost:9999'],
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
   });

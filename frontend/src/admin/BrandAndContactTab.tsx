@@ -13,11 +13,13 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useSiteSettings } from '../context/SiteSettingsContext';
+import { TetHeaderDecorSvg } from '../components/Tet2027Theme';
 import { adminSaveSettings, adminUploadImage } from '../services/api';
 import type { SiteSettings } from '../types/shop';
 import {
   ADMIN_INPUT_CLASS,
   ADMIN_LABEL_CLASS,
+  buildFacebookMessengerUrl,
   extractFacebookIdentifier,
   prepareAndResizeImage,
   validateImageFile,
@@ -429,7 +431,7 @@ export function BrandAndContactTab({ showToast }: BrandAndContactTabProps) {
                     </code>
                   </span>
                   <a
-                    href={`https://m.me/${extractFacebookIdentifier(form.fbPageId)}`}
+                    href={buildFacebookMessengerUrl(form.fbPageId)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 font-medium text-[#283E30] hover:underline"
@@ -484,32 +486,49 @@ export function BrandAndContactTab({ showToast }: BrandAndContactTabProps) {
 
       {/* Cột phải (5/12): Mô phỏng Trực tiếp Giao diện Khách hàng (Sticky Live Preview) */}
       <div className="xl:col-span-5 xl:sticky xl:top-24 space-y-5 min-w-0">
-        {/* Mô phỏng Thanh Header cửa hàng */}
+        {/* Mô phỏng Thanh Header cửa hàng (đồng bộ giao diện Tết 2027 / Bản cũ) */}
         <div className="bg-[#FFFFFF] rounded-[12px] p-5 border border-[#222423]/8 shadow-2xs space-y-3.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] uppercase tracking-[0.14em] font-semibold text-[#283E30]">
               ✦ Xem trước Thanh Đầu Trang
             </span>
-            <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-[#B83B2B]/50" />
-              <span className="w-2 h-2 rounded-full bg-[#D99B26]/60" />
-              <span className="w-2 h-2 rounded-full bg-[#283E30]/60" />
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${
+                settings.tetThemeEnabled
+                  ? 'bg-[#9E1B1B]/12 text-[#9E1B1B]'
+                  : 'bg-[#283E30]/10 text-[#283E30]'
+              }`}
+            >
+              {settings.tetThemeEnabled ? 'Chủ đề Tết 2027' : 'Bản thường'}
             </span>
           </div>
 
-          <div className="rounded-[9px] bg-[#F7F5F0] border border-[#222423]/12 p-3.5 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={`relative overflow-hidden rounded-[9px] p-3.5 flex items-center justify-between gap-3 ${
+              settings.tetThemeEnabled
+                ? 'bg-gradient-to-r from-[#7B1111] via-[#9E1B1B] to-[#7B1111] border-b-2 border-[#E5B84B]/80'
+                : 'bg-[#F7F5F0] border border-[#222423]/12'
+            }`}
+          >
+            {settings.tetThemeEnabled && <TetHeaderDecorSvg />}
+            <div className="relative z-10 flex items-center gap-2.5 min-w-0">
               {form.logoUrl.trim() ? (
                 <img
                   src={form.logoUrl}
                   alt={form.brandName || 'Logo tiệm'}
-                  className="w-9 h-9 rounded-[4px] object-contain shrink-0 bg-[#FFFFFF] border border-[#222423]/8"
+                  className={`w-9 h-9 object-contain shrink-0 ${
+                    settings.tetThemeEnabled
+                      ? 'rounded-full bg-[#FFF9EC] p-0.5 ring-2 ring-[#F4CE6A]/85'
+                      : 'rounded-[4px] bg-[#FFFFFF] border border-[#222423]/8'
+                  }`}
                 />
               ) : (
                 <svg
                   aria-hidden="true"
                   viewBox="0 0 48 40"
-                  className="w-9 h-8 text-[#283E30] shrink-0"
+                  className={`w-9 h-8 shrink-0 ${
+                    settings.tetThemeEnabled ? 'text-[#F4CE6A]' : 'text-[#283E30]'
+                  }`}
                   fill="none"
                 >
                   <ellipse
@@ -519,7 +538,7 @@ export function BrandAndContactTab({ showToast }: BrandAndContactTabProps) {
                     ry="10"
                     stroke="currentColor"
                     strokeWidth="1.8"
-                    fill="#EFECE4"
+                    fill={settings.tetThemeEnabled ? '#7B1111' : '#EFECE4'}
                   />
                   <path
                     d="M14 14.8C13 20 13 28 14 33.2M22 14C21.5 20 21.5 28 22 34M30 14.8C31 20 31 28 30 33.2"
@@ -533,21 +552,35 @@ export function BrandAndContactTab({ showToast }: BrandAndContactTabProps) {
                     strokeWidth="1.6"
                     strokeLinecap="round"
                   />
-                  <circle cx="10" cy="24" r="2.2" fill="#B83B2B" />
+                  <circle cx="10" cy="24" r="2.2" fill="#F4CE6A" />
                 </svg>
               )}
 
               <div className="min-w-0 leading-tight">
-                <p className="m-0 font-serif text-[16.5px] font-semibold text-[#222423] truncate">
+                <p
+                  className={`m-0 font-serif text-[16.5px] font-semibold truncate ${
+                    settings.tetThemeEnabled ? 'text-[#FFF9EC]' : 'text-[#222423]'
+                  }`}
+                >
                   {form.brandName.trim() || 'Tên thương hiệu'}
                 </p>
-                <p className="m-0 mt-0.5 text-[9.5px] uppercase tracking-[0.12em] text-[#6E716D] font-semibold truncate">
+                <p
+                  className={`m-0 mt-0.5 text-[9.5px] uppercase tracking-[0.12em] font-semibold truncate ${
+                    settings.tetThemeEnabled ? 'text-[#F4CE6A]' : 'text-[#6E716D]'
+                  }`}
+                >
                   {form.brandSubtitle.trim() || 'PHỤ ĐỀ THƯƠNG HIỆU'}
                 </p>
               </div>
             </div>
 
-            <span className="h-8 px-2.5 rounded-[4px] bg-[#283E30] text-[#FAF7F2] text-[11.5px] font-medium inline-flex items-center gap-1.5 shrink-0">
+            <span
+              className={`relative z-10 h-8 px-2.5 rounded-[4px] text-[11.5px] font-semibold inline-flex items-center gap-1.5 shrink-0 ${
+                settings.tetThemeEnabled
+                  ? 'bg-[#F4CE6A] text-[#7B1111] border border-[#FFF4D2]/70'
+                  : 'bg-[#283E30] text-[#FAF7F2] font-medium'
+              }`}
+            >
               <ShoppingBag className="w-3.5 h-3.5" />
               <span>Giỏ</span>
             </span>
@@ -555,7 +588,13 @@ export function BrandAndContactTab({ showToast }: BrandAndContactTabProps) {
         </div>
 
         {/* Mô phỏng Thẻ Liên hệ & Đường dẫn Zalo / Messenger */}
-        <div className="bg-[#18221D] text-[#FAF7F2] rounded-[12px] p-5 sm:p-6 border border-[#283E30] shadow-sm space-y-4">
+        <div
+          className={`text-[#FAF7F2] rounded-[12px] p-5 sm:p-6 border shadow-sm space-y-4 ${
+            settings.tetThemeEnabled
+              ? 'bg-gradient-to-b from-[#7B1111] to-[#580B0B] border-[#E5B84B]/60'
+              : 'bg-[#18221D] border-[#283E30]'
+          }`}
+        >
           <div>
             <p className="m-0 text-[11px] uppercase tracking-[0.15em] font-semibold text-[#D99B26]">
               ✦ Thẻ Liên Hệ &amp; Chốt Đơn Trực Tiếp
@@ -590,7 +629,7 @@ export function BrandAndContactTab({ showToast }: BrandAndContactTabProps) {
             <div className="flex items-start gap-2.5">
               <Phone className="w-4 h-4 mt-0.5 text-[#D99B26] shrink-0" />
               <span className="price-num font-semibold text-[#FFFFFF]">
-                {form.hotline.trim() || '0909123456'}
+                {form.hotline.trim() || '0962835015'}
               </span>
             </div>
           </div>
@@ -606,7 +645,12 @@ export function BrandAndContactTab({ showToast }: BrandAndContactTabProps) {
             <div className="px-3 py-2 rounded-[7px] bg-[#FFFFFF]/8 border border-[#FFFFFF]/12 text-[12px] flex items-center justify-between gap-2">
               <span className="text-[#FAF7F2]/70 shrink-0">Messenger:</span>
               <span className="font-mono text-[#D99B26] truncate">
-                m.me/{extractFacebookIdentifier(form.fbPageId) || '...'}
+                {extractFacebookIdentifier(form.fbPageId)
+                  ? buildFacebookMessengerUrl(form.fbPageId).replace(
+                      /^https?:\/\/(www\.)?/,
+                      '',
+                    )
+                  : '...'}
               </span>
             </div>
           </div>

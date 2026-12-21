@@ -2,7 +2,6 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Minus, Plus, ShoppingBag, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useCart } from '../context/CartContext';
-import { RIBBON_LABELS } from '../data/fallbackCatalog';
 import type { Product } from '../types/shop';
 import { formatVND } from '../utils/format';
 
@@ -48,7 +47,10 @@ export function ProductDetailModal({
   const badgeLabel = product
     ? isOutOfStock
       ? 'Tạm hết mẻ'
-      : product.badgeText?.trim() || RIBBON_LABELS[product.slug] || 'Mẻ mới'
+      : product.badgeText?.trim() || ''
+    : '';
+  const modalImageSrc = product
+    ? product.detailImageUrl?.trim() || product.imageUrl
     : '';
 
   return (
@@ -91,21 +93,23 @@ export function ProductDetailModal({
                   initial={{ scale: 1.06 }}
                   animate={{ scale: 1 }}
                   transition={{ duration: 0.55, ease: MODAL_EASE }}
-                  src={product.imageUrl}
+                  src={modalImageSrc}
                   alt={product.name}
                   className={`w-full h-52 sm:h-64 md:h-full md:min-h-[320px] object-cover block ${
                     isOutOfStock ? 'opacity-75 grayscale-[25%]' : ''
                   }`}
                 />
-                <span
-                  className={`absolute top-3 left-3 -rotate-2 px-2.5 py-1 text-[11.5px] font-semibold tracking-tight shadow-xs ${
-                    isOutOfStock
-                      ? 'bg-[#3A3D3B] border border-[#3A3D3B] text-[#FAF9F5]'
-                      : 'bg-[#FFFFFF] border border-[#222423] text-[#222423]'
-                  }`}
-                >
-                  {badgeLabel}
-                </span>
+                {badgeLabel && (
+                  <span
+                    className={`absolute top-3 left-3 -rotate-2 px-2.5 py-1 text-[11.5px] font-semibold tracking-tight shadow-xs ${
+                      isOutOfStock
+                        ? 'bg-[#3A3D3B] border border-[#3A3D3B] text-[#FAF9F5]'
+                        : 'bg-[#FFFFFF] border border-[#222423] text-[#222423]'
+                    }`}
+                  >
+                    {badgeLabel}
+                  </span>
+                )}
               </div>
 
               <div className="md:col-span-7 p-4 sm:p-8 flex flex-col justify-between min-w-0">
@@ -114,16 +118,20 @@ export function ProductDetailModal({
                     <span className="font-medium text-[#283E30]">
                       {product.weightOrUnit}
                     </span>
-                    <span aria-hidden="true">·</span>
-                    <span
-                      className={
-                        isOutOfStock
-                          ? 'font-medium text-[#6A615B]'
-                          : 'font-medium text-[#283E30]'
-                      }
-                    >
-                      {badgeLabel}
-                    </span>
+                    {badgeLabel && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span
+                          className={
+                            isOutOfStock
+                              ? 'font-medium text-[#6A615B]'
+                              : 'font-medium text-[#283E30]'
+                          }
+                        >
+                          {badgeLabel}
+                        </span>
+                      </>
+                    )}
                     {product.isFeatured && !isOutOfStock && (
                       <>
                         <span aria-hidden="true">·</span>

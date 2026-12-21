@@ -1,44 +1,14 @@
 import { Phone, ShoppingBag } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import { useCart } from '../context/CartContext';
 import {
   getDynamicContactUrl,
   useSiteSettings,
 } from '../context/SiteSettingsContext';
 import { formatVND } from '../utils/format';
-import { KWEB_SECTIONS } from './Header';
 
 export function FloatingSectionDotsAndDock() {
   const { totalQuantity, totalAmount, isDrawerOpen, openDrawer } = useCart();
   const { settings } = useSiteSettings();
-  const [activeId, setActiveId] = useState<string>('signature');
-  const [hoveredId, setHoveredId] = useState<string | null>(null);
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setActiveId(entry.target.id);
-          }
-        }
-      },
-      { rootMargin: '-35% 0px -50% 0px' },
-    );
-
-    for (const sec of KWEB_SECTIONS) {
-      const el = document.getElementById(sec.id);
-      if (el) observer.observe(el);
-    }
-    return () => observer.disconnect();
-  }, []);
-
-  const scrollToSection = (id: string) => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
 
   if (isDrawerOpen) {
     return null;
@@ -49,49 +19,6 @@ export function FloatingSectionDotsAndDock() {
 
   return (
     <>
-      {/* Thanh 6 chấm điều hướng dọc cạnh phải (.op-dots chuẩn mẫu KWEB) */}
-      <nav
-        aria-label="Điều hướng nhanh từng phần"
-        className="hidden xl:flex flex-col gap-3.5 fixed right-5 top-1/2 -translate-y-1/2 z-30"
-      >
-        {KWEB_SECTIONS.map((sec) => {
-          const isActive = activeId === sec.id;
-          const showTooltip = isActive || hoveredId === sec.id;
-          return (
-            <div
-              key={sec.id}
-              className="relative flex items-center justify-end"
-              onMouseEnter={() => setHoveredId(sec.id)}
-              onMouseLeave={() => setHoveredId(null)}
-            >
-              {showTooltip && (
-                <span
-                  className={`mr-2.5 px-2.5 py-1 rounded-[3px] text-[11.5px] font-medium whitespace-nowrap pointer-events-none shadow-xs transition-opacity ${
-                    isActive
-                      ? 'bg-[#283E30] text-[#FFFFFF]'
-                      : 'bg-[#222423]/85 text-[#FFFFFF]'
-                  }`}
-                >
-                  {sec.label}
-                </span>
-              )}
-
-              <button
-                type="button"
-                onClick={() => scrollToSection(sec.id)}
-                aria-label={`Chuyển đến ${sec.label}`}
-                aria-current={isActive ? 'true' : undefined}
-                className={`w-2.5 h-2.5 rounded-full cursor-pointer transition-all border ${
-                  isActive
-                    ? 'bg-[#283E30] border-[#283E30] scale-125'
-                    : 'bg-[#FFFFFF]/80 border-[#222423]/45 hover:border-[#283E30]'
-                }`}
-              />
-            </div>
-          );
-        })}
-      </nav>
-
       {/* Cụm 2 nút chữ nhật xếp chồng góc trái dưới trên Desktop (chuẩn mẫu KWEB) */}
       <div className="hidden md:flex flex-col gap-1.5 fixed left-5 bottom-5 z-30 shadow-lg">
         <a

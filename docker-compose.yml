@@ -1,0 +1,53 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: omnishop-backend
+    restart: unless-stopped
+    ports:
+      - "${BACKEND_PORT:-9998}:9998"
+    environment:
+      NODE_ENV: production
+      PORT: 9998
+      DB_TYPE: sqlite
+      DB_PATH: /app/data/omnishop.sqlite
+      DB_SYNCHRONIZE: "true"
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@123456}
+      JWT_SECRET: ${JWT_SECRET:-omnishop_change_this_secret_key_2026}
+    volumes:
+      - omnishop_sqlite_data:/app/data
+      - omnishop_uploads:/app/uploads
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:9998/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: /api
+    container_name: omnishop-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-9999}:80"
+
+volumes:
+  omnishop_sqlite_data:
+  omnishop_uploads:

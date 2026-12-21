@@ -7,6 +7,7 @@ export default defineConfig({
   server: {
     port: 9999,
     strictPort: true,
+    allowedHosts: true,
     proxy: {
       '/api': {
         target: 'http://localhost:9998',
@@ -17,5 +18,10 @@ export default defineConfig({
         changeOrigin: true,
       },
     },
+  },
+  preview: {
+    port: 9999,
+    strictPort: true,
+    allowedHosts: true,
   },
 });

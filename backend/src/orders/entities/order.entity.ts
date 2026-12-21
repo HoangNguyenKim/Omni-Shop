@@ -46,7 +46,7 @@ export class Order {
   @Column({ type: 'varchar', length: 20, default: 'PENDING' })
   status: OrderStatus;
 
-  @CreateDateColumn({ type: 'datetime2' })
+  @CreateDateColumn()
   createdAt: Date;
 
   @OneToMany(() => OrderItem, (item) => item.order, { cascade: true })

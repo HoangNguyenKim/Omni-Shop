@@ -22,6 +22,7 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from 'react';
+import { useSiteSettings } from '../context/SiteSettingsContext';
 import {
   adminCreateCategory,
   adminCreateProduct,
@@ -59,6 +60,7 @@ interface DishFormState {
   weightOrUnit: string;
   badgeText: string;
   imageUrl: string;
+  detailImageUrl: string;
   description: string;
   ingredients: string;
   cookingGuide: string;
@@ -67,6 +69,16 @@ interface DishFormState {
   isAvailable: boolean;
   isFeatured: boolean;
 }
+
+const QUICK_BADGE_SUGGESTIONS = [
+  'Bán chạy',
+  'Đặc trưng',
+  'Nướng than',
+  'Cuốn tươi',
+  'Ủ lá ổi',
+  'Đãi khách',
+  'Cho bé',
+];
 
 function createEmptyDishForm(defaultCategoryId: number): DishFormState {
   return {
@@ -77,6 +89,7 @@ function createEmptyDishForm(defaultCategoryId: number): DishFormState {
     weightOrUnit: 'Đòn 500g',
     badgeText: '',
     imageUrl: '/images/products/gio-lua-la-chuoi.jpg',
+    detailImageUrl: '',
     description: '',
     ingredients: '',
     cookingGuide: '',
@@ -96,6 +109,7 @@ function productToFormState(product: Product): DishFormState {
     weightOrUnit: product.weightOrUnit,
     badgeText: product.badgeText ?? '',
     imageUrl: product.imageUrl,
+    detailImageUrl: product.detailImageUrl ?? '',
     description: product.description,
     ingredients: product.ingredients ?? '',
     cookingGuide: product.cookingGuide ?? '',
@@ -107,6 +121,8 @@ function productToFormState(product: Product): DishFormState {
 }
 
 export function ProductsAndStockTab({ showToast }: ProductsAndStockTabProps) {
+  const { settings } = useSiteSettings();
+  const isTet = settings.tetThemeEnabled;
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -136,10 +152,13 @@ export function ProductsAndStockTab({ showToast }: ProductsAndStockTabProps) {
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [dishForm, setDishForm] = useState<DishFormState>(() => createEmptyDishForm(1));
   const [showManualImageUrl, setShowManualImageUrl] = useState(false);
+  const [previewMode, setPreviewMode] = useState<'card' | 'detail'>('card');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadingDetailPhoto, setUploadingDetailPhoto] = useState(false);
   const [savingDish, setSavingDish] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const detailFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -459,6 +478,7 @@ export function ProductsAndStockTab({ showToast }: ProductsAndStockTabProps) {
     setEditingProduct(null);
     setDishForm(createEmptyDishForm(defaultCatId));
     setShowManualImageUrl(false);
+    setPreviewMode('card');
     setModalError(null);
     setModalOpen(true);
   };
@@ -467,6 +487,7 @@ export function ProductsAndStockTab({ showToast }: ProductsAndStockTabProps) {
     setEditingProduct(product);
     setDishForm(productToFormState(product));
     setShowManualImageUrl(false);
+    setPreviewMode('card');
     setModalError(null);
     setModalOpen(true);
   };
@@ -510,6 +531,38 @@ export function ProductsAndStockTab({ showToast }: ProductsAndStockTabProps) {
     }
   };
 
+  const handleDishDetailPhotoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const validationError = validateImageFile(file);
+    if (validationError) {
+      setModalError(validationError);
+      return;
+    }
+
+    setUploadingDetailPhoto(true);
+    setModalError(null);
+    try {
+      const optimizedFile = await prepareAndResizeImage(file, {
+        targetWidth: 960,
+        targetHeight: 1200,
+        mode: 'cover',
+      });
+      const { url } = await adminUploadImage(optimizedFile);
+      setDishForm((prev) => ({ ...prev, detailImageUrl: url }));
+      setPreviewMode('detail');
+      showToast('Đã tự căn khung dọc 960×1200 px & tải ảnh chi tiết lên ✓', 'success');
+    } catch (err) {
+      setModalError(
+        err instanceof Error ? err.message : 'Không thể tải ảnh chi tiết lúc này.',
+      );
+    } finally {
+      setUploadingDetailPhoto(false);
+    }
+  };
+
   const handleSaveDishModal = async (e: FormEvent) => {
     e.preventDefault();
     const trimmedName = dishForm.name.trim();
@@ -546,6 +599,9 @@ export function ProductsAndStockTab({ showToast }: ProductsAndStockTabProps) {
       weightOrUnit: dishForm.weightOrUnit.trim(),
       badgeText: dishForm.badgeText.trim() ? dishForm.badgeText.trim() : null,
       imageUrl: dishForm.imageUrl.trim(),
+      detailImageUrl: dishForm.detailImageUrl.trim()
+        ? dishForm.detailImageUrl.trim()
+        : null,
       description: dishForm.description.trim(),
       ingredients: dishForm.ingredients.trim() ? dishForm.ingredients.trim() : null,
       cookingGuide: dishForm.cookingGuide.trim() ? dishForm.cookingGuide.trim() : null,
@@ -1000,10 +1056,12 @@ export function ProductsAndStockTab({ showToast }: ProductsAndStockTabProps) {
                     className="absolute inset-0 bg-gradient-to-t from-[#141A17]/60 via-transparent to-[#141A17]/25 pointer-events-none"
                   />
 
-                  {/* Góc trên trái: Nhãn băng rôn */}
-                  <span className="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-[6px] bg-[#FFFFFF]/95 backdrop-blur-xs text-[#222423] text-[11px] font-semibold shadow-xs max-w-[58%] truncate">
-                    {product.badgeText || 'Mẻ mới'}
-                  </span>
+                  {/* Góc trên trái: Nhãn băng rôn (chỉ hiện khi có nhập nhãn — đồng bộ trang khách) */}
+                  {product.badgeText?.trim() && (
+                    <span className="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-[6px] bg-[#FFFFFF]/95 backdrop-blur-xs text-[#222423] text-[11px] font-semibold shadow-xs max-w-[58%] truncate">
+                      {product.badgeText.trim()}
+                    </span>
+                  )}
 
                   {/* Góc trên phải: Nút 1-click Ngôi sao Nổi bật */}
                   <button
@@ -1494,43 +1552,220 @@ export function ProductsAndStockTab({ showToast }: ProductsAndStockTabProps) {
                 {/* Cột trái Modal: Khu tải ảnh & Xem trước thẻ món trực tiếp */}
                 <div className="lg:col-span-5 space-y-4">
                   <div className="bg-[#FFFFFF] rounded-[12px] p-4 border border-[#222423]/10 shadow-2xs space-y-3.5">
-                    <p className="m-0 text-[11.5px] uppercase tracking-[0.12em] font-semibold text-[#6E716D]">
-                      Xem trước thẻ món trực tiếp
-                    </p>
-
-                    <div className="rounded-[10px] border border-[#222423]/10 overflow-hidden bg-[#FAF9F6]">
-                      <div className="relative aspect-[16/10] bg-[#EFECE4] overflow-hidden">
-                        {dishForm.imageUrl ? (
-                          <img
-                            src={dishForm.imageUrl}
-                            alt={dishForm.name || 'Xem trước ảnh món'}
-                            className={`w-full h-full object-cover ${
-                              !dishForm.isAvailable ? 'opacity-65 grayscale-[35%]' : ''
-                            }`}
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-[12.5px] text-[#6E716D]">
-                            Chưa chọn ảnh món
-                          </div>
-                        )}
-                        <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-[5px] bg-[#FFFFFF]/95 text-[#222423] text-[10.5px] font-semibold shadow-2xs">
-                          {dishForm.badgeText.trim() || 'Mẻ mới'}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <p className="m-0 text-[11.5px] uppercase tracking-[0.12em] font-semibold text-[#283E30]">
+                          ✦ Xem trước trực tiếp
+                        </p>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                            isTet
+                              ? 'bg-[#9E1B1B]/12 text-[#9E1B1B]'
+                              : 'bg-[#283E30]/10 text-[#283E30]'
+                          }`}
+                        >
+                          {isTet ? 'Tết 2027' : 'Bản cũ'}
                         </span>
                       </div>
-
-                      <div className="p-3.5">
-                        <p className="m-0 text-[11.5px] text-[#6E716D]">
-                          {categoryMap.get(Number(dishForm.categoryId))?.name ?? 'Danh mục'} ·{' '}
-                          {dishForm.weightOrUnit || 'Quy cách'}
-                        </p>
-                        <p className="m-0 mt-0.5 font-serif text-[17px] font-semibold text-[#222423]">
-                          {dishForm.name.trim() || 'Tên món đặc sản'}
-                        </p>
-                        <p className="m-0 mt-1.5 price-num font-serif text-[16px] font-bold text-[#283E30]">
-                          {formatVND(parsePriceDigits(dishForm.price))}
-                        </p>
+                      <div className="inline-flex p-0.5 rounded-[7px] bg-[#F7F5F0] border border-[#222423]/12">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewMode('card')}
+                          className={`h-7 px-2.5 rounded-[5px] text-[11.5px] font-semibold border-0 cursor-pointer transition-colors ${
+                            previewMode === 'card'
+                              ? 'bg-[#283E30] text-[#FFFFFF]'
+                              : 'bg-transparent text-[#4A4D4A] hover:text-[#222423]'
+                          }`}
+                        >
+                          Thẻ ngoài (16:10)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewMode('detail')}
+                          className={`h-7 px-2.5 rounded-[5px] text-[11.5px] font-semibold border-0 cursor-pointer transition-colors ${
+                            previewMode === 'detail'
+                              ? 'bg-[#283E30] text-[#FFFFFF]'
+                              : 'bg-transparent text-[#4A4D4A] hover:text-[#222423]'
+                          }`}
+                        >
+                          Chi tiết món (Popup)
+                        </button>
                       </div>
                     </div>
+
+                    {previewMode === 'card' ? (
+                      <div
+                        className={`p-3 rounded-[10px] border ${
+                          isTet
+                            ? 'bg-[#FDF7EC] border-[#D4A024]/35'
+                            : 'bg-[#EFECE4] border-[#222423]/10'
+                        }`}
+                      >
+                        <div
+                          className={`rounded-[3px] border overflow-hidden ${
+                            isTet
+                              ? 'bg-[#FFFDF8] border-[#B82925]/20'
+                              : 'bg-[#FAF9F5] border-[#222423]/10'
+                          }`}
+                        >
+                          <div className="relative aspect-[16/10] bg-[#E6E2D8] overflow-hidden">
+                            {dishForm.imageUrl ? (
+                              <img
+                                src={dishForm.imageUrl}
+                                alt={dishForm.name || 'Xem trước ảnh món'}
+                                className={`w-full h-full object-cover ${
+                                  !dishForm.isAvailable ? 'opacity-65 grayscale-[35%]' : ''
+                                }`}
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-[12.5px] text-[#6E716D]">
+                                Chưa chọn ảnh thẻ ngoài
+                              </div>
+                            )}
+                            {(!dishForm.isAvailable || dishForm.badgeText.trim()) && (
+                              <span
+                                className={`absolute top-2.5 left-2.5 -rotate-3 px-2.5 py-0.5 text-[10.5px] font-semibold shadow-2xs ${
+                                  !dishForm.isAvailable
+                                    ? 'bg-[#3A3D3B] text-[#FAF9F5] border border-[#3A3D3B]'
+                                    : 'bg-[#FFFFFF] text-[#222423] border border-[#222423]'
+                                }`}
+                              >
+                                {!dishForm.isAvailable
+                                  ? 'Tạm hết mẻ'
+                                  : dishForm.badgeText.trim()}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="p-3.5 space-y-1.5">
+                            <p className="m-0 font-serif text-[17px] font-semibold text-[#222423]">
+                              {dishForm.name.trim() || 'Tên món đặc sản'}
+                            </p>
+                            <p className="m-0 text-[11.5px] text-[#6E716D]">
+                              Quy cách: {dishForm.weightOrUnit || 'Đòn 500g'}
+                            </p>
+                            {dishForm.description.trim() && (
+                              <p className="m-0 text-[12px] text-[#4A4D4A] line-clamp-2">
+                                {dishForm.description}
+                              </p>
+                            )}
+                            <div className="pt-2 flex items-center justify-between gap-2">
+                              <span className="price-num inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border border-[#222423]/40 bg-[#FFFFFF] text-[12px] font-semibold text-[#222423]">
+                                <span className="w-1.5 h-1.5 rounded-full border border-[#222423]/60" />
+                                <span>{formatVND(parsePriceDigits(dishForm.price))}</span>
+                              </span>
+                              {!dishForm.isAvailable ? (
+                                <span className="h-7 px-2.5 rounded-[2px] bg-[#E5E3DC] border border-[#222423]/12 text-[#6E716D] text-[11.5px] font-medium inline-flex items-center">
+                                  Tạm hết
+                                </span>
+                              ) : (
+                                <span
+                                  className={`h-7 px-2.5 rounded-[2px] text-[11.5px] font-medium inline-flex items-center border ${
+                                    isTet
+                                      ? 'bg-[#9E1B1B] border-[#E5B84B]/55 text-[#FFF9EC]'
+                                      : 'bg-[#283E30] border-[#283E30] text-[#FFFFFF]'
+                                  }`}
+                                >
+                                  + Thêm giỏ
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="rounded-[10px] border border-[#231F20]/15 overflow-hidden bg-[#FAF7F2] grid grid-cols-12">
+                        <div className="col-span-5 relative bg-[#F2ECE1] min-h-[225px] border-r border-[#231F20]/10">
+                          {(dishForm.detailImageUrl.trim() || dishForm.imageUrl) ? (
+                            <img
+                              src={dishForm.detailImageUrl.trim() || dishForm.imageUrl}
+                              alt={dishForm.name || 'Xem trước ảnh chi tiết'}
+                              className={`w-full h-full object-cover block ${
+                                !dishForm.isAvailable ? 'opacity-65 grayscale-[35%]' : ''
+                              }`}
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-[11px] text-[#6E716D] p-2 text-center">
+                              Chưa có ảnh
+                            </div>
+                          )}
+                          {(!dishForm.isAvailable || dishForm.badgeText.trim()) && (
+                            <span
+                              className={`absolute top-2 left-2 -rotate-2 px-2 py-0.5 text-[10px] font-semibold shadow-2xs ${
+                                !dishForm.isAvailable
+                                  ? 'bg-[#3A3D3B] text-[#FAF9F5]'
+                                  : 'bg-[#FFFFFF] text-[#222423] border border-[#222423]'
+                              }`}
+                            >
+                              {!dishForm.isAvailable
+                                ? 'Tạm hết mẻ'
+                                : dishForm.badgeText.trim()}
+                            </span>
+                          )}
+                        </div>
+                        <div className="col-span-7 p-3 flex flex-col justify-between gap-2 min-w-0">
+                          <div className="space-y-1.5">
+                            <p className="m-0 text-[10px] text-[#6A615B] leading-snug">
+                              <span
+                                className={`font-medium ${
+                                  isTet ? 'text-[#9E1B1B]' : 'text-[#283E30]'
+                                }`}
+                              >
+                                {dishForm.weightOrUnit || 'Quy cách'}
+                              </span>
+                              {!dishForm.isAvailable ? (
+                                <span> · Tạm hết mẻ</span>
+                              ) : dishForm.badgeText.trim() ? (
+                                <>
+                                  <span> · </span>
+                                  <span
+                                    className={`font-medium ${
+                                      isTet ? 'text-[#9E1B1B]' : 'text-[#283E30]'
+                                    }`}
+                                  >
+                                    {dishForm.badgeText.trim()}
+                                  </span>
+                                </>
+                              ) : null}
+                              {dishForm.isFeatured && dishForm.isAvailable && (
+                                <span> · Món đặt nhiều</span>
+                              )}
+                            </p>
+                            <p className="m-0 font-serif text-[15px] font-semibold leading-snug text-[#231F20]">
+                              {dishForm.name.trim() || 'Tên món đặc sản'}
+                            </p>
+                            <p className="m-0 price-num font-serif text-[14.5px] font-bold text-[#B83B2B]">
+                              {formatVND(parsePriceDigits(dishForm.price))}
+                            </p>
+                            <p className="m-0 text-[11px] leading-[1.45] text-[#4A433F] line-clamp-3">
+                              {dishForm.description.trim() || 'Mô tả hương vị món ăn...'}
+                            </p>
+                            {dishForm.ingredients.trim() && (
+                              <p className="m-0 pt-1 text-[10.5px] text-[#6A615B] line-clamp-2 border-t border-[#231F20]/8">
+                                <strong className="text-[#231F20]">Nguyên liệu:</strong>{' '}
+                                {dishForm.ingredients}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="pt-2 border-t border-[#231F20]/10">
+                            {!dishForm.isAvailable ? (
+                              <div className="h-7 rounded-[4px] bg-[#E5E3DC] border border-[#231F20]/12 text-[#6A615B] text-[10.5px] font-medium flex items-center justify-center">
+                                Tạm hết mẻ hôm nay
+                              </div>
+                            ) : (
+                              <div
+                                className={`h-7 rounded-[4px] text-[#FAF7F2] text-[10.5px] font-medium flex items-center justify-center price-num ${
+                                  isTet ? 'bg-[#C4251D]' : 'bg-[#B83B2B]'
+                                }`}
+                              >
+                                Thêm vào giỏ — {formatVND(parsePriceDigits(dishForm.price))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
                     <input
                       ref={fileInputRef}
@@ -1539,34 +1774,72 @@ export function ProductsAndStockTab({ showToast }: ProductsAndStockTabProps) {
                       onChange={handleDishPhotoUpload}
                       className="hidden"
                     />
-                    <button
-                      type="button"
-                      disabled={uploadingPhoto}
-                      onClick={() => fileInputRef.current?.click()}
-                      className="btn-step w-full min-h-10 py-2.5 px-4 rounded-[8px] bg-[#283E30] hover:bg-[#1E3024] disabled:opacity-60 text-[#FFFFFF] text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 border-0 cursor-pointer"
-                    >
-                      <ImagePlus className="w-4 h-4 shrink-0" />
-                      <span>
-                        {uploadingPhoto
-                          ? 'Đang tự căn khung & tải ảnh...'
-                          : 'Chọn ảnh món từ điện thoại / máy tính'}
-                      </span>
-                    </button>
+                    <input
+                      ref={detailFileInputRef}
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                      onChange={handleDishDetailPhotoUpload}
+                      className="hidden"
+                    />
 
-                    {/* Hướng dẫn kích thước ảnh món ăn chuẩn khi chụp & tải lên */}
-                    <div className="p-3 rounded-[8px] bg-[#FAF9F6] border border-[#283E30]/18 text-[12px] leading-[1.55] text-[#4A4D4A] space-y-1">
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        disabled={uploadingPhoto}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="btn-step w-full min-h-10 py-2 px-3.5 rounded-[8px] bg-[#283E30] hover:bg-[#1E3024] disabled:opacity-60 text-[#FFFFFF] text-[13px] font-semibold inline-flex items-center justify-center gap-2 border-0 cursor-pointer"
+                      >
+                        <ImagePlus className="w-4 h-4 shrink-0" />
+                        <span>
+                          {uploadingPhoto
+                            ? 'Đang căn khung 16:10...'
+                            : 'Tải ảnh thẻ ngoài (ngang 16:10)'}
+                        </span>
+                      </button>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={uploadingDetailPhoto}
+                          onClick={() => detailFileInputRef.current?.click()}
+                          className="btn-step flex-1 min-h-9.5 py-2 px-3 rounded-[8px] border border-[#283E30]/35 bg-[#FAF9F6] hover:bg-[#EFECE4] disabled:opacity-60 text-[#283E30] text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <ImagePlus className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {uploadingDetailPhoto
+                              ? 'Đang căn khung dọc...'
+                              : dishForm.detailImageUrl.trim()
+                                ? 'Đổi ảnh chi tiết (dọc 4:5)'
+                                : 'Tải riêng ảnh chi tiết (dọc 4:5)'}
+                          </span>
+                        </button>
+                        {dishForm.detailImageUrl.trim() && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDishForm((prev) => ({ ...prev, detailImageUrl: '' }))
+                            }
+                            title="Bỏ ảnh chi tiết riêng để dùng chung ảnh thẻ ngoài"
+                            className="h-9.5 px-2.5 rounded-[8px] border border-[#B83B2B]/30 bg-[#FFFFFF] text-[#B83B2B] text-[12px] font-medium cursor-pointer shrink-0"
+                          >
+                            Bỏ ảnh riêng
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-[8px] bg-[#FAF9F6] border border-[#283E30]/18 text-[11.5px] leading-[1.55] text-[#4A4D4A] space-y-1">
                       <p className="m-0 font-semibold text-[#283E30]">
-                        Kích thước ảnh món ăn chuẩn lên web:
+                        2 định dạng ảnh hiển thị tự động:
                       </p>
                       <ul className="m-0 pl-4 space-y-0.5">
                         <li>
-                          <strong className="text-[#222423]">Kích thước chuẩn:</strong>{' '}
-                          <code className="font-semibold text-[#283E30]">1200 × 750 px</code>{' '}
-                          — <strong className="text-[#222423]">Khung ngang tỷ lệ 16:10</strong> (web tự động cắt căn giữa &amp; nén nhẹ ảnh cho bạn).
+                          <strong className="text-[#222423]">Thẻ ngoài:</strong> ngang{' '}
+                          <code className="font-semibold text-[#283E30]">1200×750 px (16:10)</code>.
                         </li>
                         <li>
-                          <strong className="text-[#222423]">Lưu ý khi chụp:</strong> Chụp ngang điện thoại, đặt đĩa món ăn ở{' '}
-                          <strong className="text-[#222423]">chính giữa</strong> và chừa lề xung quanh ~15%.
+                          <strong className="text-[#222423]">Popup chi tiết:</strong> dọc{' '}
+                          <code className="font-semibold text-[#283E30]">960×1200 px (4:5)</code> — nếu không tải riêng sẽ tự dùng lại ảnh thẻ ngoài.
                         </li>
                       </ul>
                     </div>
@@ -1583,11 +1856,11 @@ export function ProductsAndStockTab({ showToast }: ProductsAndStockTabProps) {
                       </button>
 
                       {showManualImageUrl && (
-                        <div className="mt-1.5">
+                        <div className="mt-2 space-y-2">
                           <input
                             id="dish-image-url"
                             type="text"
-                            aria-label="Đường dẫn ảnh món ăn"
+                            aria-label="Đường dẫn ảnh thẻ ngoài"
                             value={dishForm.imageUrl}
                             onChange={(e) =>
                               setDishForm((prev) => ({
@@ -1595,7 +1868,21 @@ export function ProductsAndStockTab({ showToast }: ProductsAndStockTabProps) {
                                 imageUrl: e.target.value,
                               }))
                             }
-                            placeholder="/uploads/... hoặc https://..."
+                            placeholder="Link ảnh thẻ ngoài (/uploads/... hoặc https://...)"
+                            className={ADMIN_INPUT_CLASS}
+                          />
+                          <input
+                            id="dish-detail-image-url"
+                            type="text"
+                            aria-label="Đường dẫn ảnh chi tiết món"
+                            value={dishForm.detailImageUrl}
+                            onChange={(e) =>
+                              setDishForm((prev) => ({
+                                ...prev,
+                                detailImageUrl: e.target.value,
+                              }))
+                            }
+                            placeholder="Link ảnh chi tiết riêng (để trống nếu dùng chung ảnh ngoài)"
                             className={ADMIN_INPUT_CLASS}
                           />
                         </div>
@@ -1728,10 +2015,23 @@ export function ProductsAndStockTab({ showToast }: ProductsAndStockTabProps) {
                       )}
                     </div>
 
-                    <div className="sm:col-span-2">
-                      <label htmlFor="dish-badge" className={ADMIN_LABEL_CLASS}>
-                        Nhãn băng rôn góc ảnh (tùy chọn)
-                      </label>
+                    <div className="sm:col-span-2 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <label htmlFor="dish-badge" className="text-[12.5px] font-semibold tracking-[0.01em] text-[#222423]/90">
+                          Nhãn tag góc ảnh (để trống để ẩn hoàn toàn)
+                        </label>
+                        {dishForm.badgeText.trim() && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDishForm((prev) => ({ ...prev, badgeText: '' }))
+                            }
+                            className="text-[12px] text-[#B83B2B] hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                          >
+                            Không gắn nhãn
+                          </button>
+                        )}
+                      </div>
                       <input
                         id="dish-badge"
                         type="text"
@@ -1740,9 +2040,33 @@ export function ProductsAndStockTab({ showToast }: ProductsAndStockTabProps) {
                         onChange={(e) =>
                           setDishForm((prev) => ({ ...prev, badgeText: e.target.value }))
                         }
-                        placeholder="VD: Mẻ sáng 5h30 · Bán chạy nhất · Quà biếu"
+                        placeholder="Nhập nhãn tùy ý hoặc chọn nhanh bên dưới (để trống = không hiện tag)"
                         className={ADMIN_INPUT_CLASS}
                       />
+                      <div className="flex flex-wrap gap-1.5">
+                        {QUICK_BADGE_SUGGESTIONS.map((tag) => {
+                          const selected = dishForm.badgeText.trim() === tag;
+                          return (
+                            <button
+                              key={tag}
+                              type="button"
+                              onClick={() =>
+                                setDishForm((prev) => ({
+                                  ...prev,
+                                  badgeText: selected ? '' : tag,
+                                }))
+                              }
+                              className={`px-2.5 py-1 rounded-full text-[11.5px] font-medium border cursor-pointer transition-colors ${
+                                selected
+                                  ? 'bg-[#283E30] text-[#FFFFFF] border-[#283E30]'
+                                  : 'bg-[#FAF9F6] text-[#4A4D4A] border-[#222423]/14 hover:border-[#283E30]/50'
+                              }`}
+                            >
+                              {tag}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
 
                     <div className="sm:col-span-2">

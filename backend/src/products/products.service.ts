@@ -67,6 +67,10 @@ export class ProductsService {
 
   async createProduct(dto: CreateProductDto): Promise<Product> {
     assertSafeMediaUrl(dto.imageUrl, 'Ảnh món ăn');
+    const cleanDetailImg = this.normalizeOptionalText(dto.detailImageUrl);
+    if (cleanDetailImg) {
+      assertSafeMediaUrl(cleanDetailImg, 'Ảnh chi tiết món ăn');
+    }
 
     if (this.dataSource) {
       const catExists = await this.dataSource
@@ -108,6 +112,7 @@ export class ProductsService {
       weightOrUnit: dto.weightOrUnit.trim(),
       price: Math.round(Number(dto.price)),
       imageUrl: dto.imageUrl.trim(),
+      detailImageUrl: cleanDetailImg,
       isAvailable: dto.isAvailable ?? true,
       isFeatured: dto.isFeatured ?? false,
     });
@@ -134,6 +139,14 @@ export class ProductsService {
         throw new BadRequestException('Ảnh món ăn không được để trống.');
       }
       product.imageUrl = trimmedImg;
+    }
+
+    if (dto.detailImageUrl !== undefined) {
+      const cleanDetailImg = this.normalizeOptionalText(dto.detailImageUrl);
+      if (cleanDetailImg) {
+        assertSafeMediaUrl(cleanDetailImg, 'Ảnh chi tiết món ăn');
+      }
+      product.detailImageUrl = cleanDetailImg;
     }
 
     if (dto.categoryId !== undefined && dto.categoryId !== product.categoryId) {

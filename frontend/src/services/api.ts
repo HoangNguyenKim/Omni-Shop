@@ -19,7 +19,8 @@ export interface CatalogResult<T> {
   fromFallback: boolean;
 }
 
-const IS_DEV = import.meta.env.DEV;
+const IS_STANDALONE_DEMO = import.meta.env.VITE_STANDALONE_DEMO === 'true';
+const CAN_USE_LOCAL_FALLBACK = import.meta.env.DEV || IS_STANDALONE_DEMO;
 
 const DEV_SETTINGS_KEY = 'omnishop_dev_settings_v1';
 const DEV_PRODUCTS_KEY = 'omnishop_dev_products_v1';
@@ -90,13 +91,13 @@ function getDevProducts(): Product[] {
 }
 
 export function getDevStoredSettings(): SiteSettings | null {
-  if (!IS_DEV) return null;
+  if (!CAN_USE_LOCAL_FALLBACK) return null;
   const stored = readLocalJson<Partial<SiteSettings>>(DEV_SETTINGS_KEY);
   return stored ? normalizeSiteSettings(stored) : null;
 }
 
 function getActiveDevSession(): DevSession | null {
-  if (!IS_DEV || typeof window === 'undefined') return null;
+  if (!CAN_USE_LOCAL_FALLBACK || typeof window === 'undefined') return null;
   const session = readLocalJson<DevSession>(DEV_SESSION_KEY);
   if (
     !session ||
@@ -146,6 +147,10 @@ async function fetchWithBackendDetection(
   path: string,
   init?: RequestInit,
 ): Promise<Response> {
+  if (IS_STANDALONE_DEMO) {
+    throw new BackendUnreachableError();
+  }
+
   let res: Response;
   try {
     res = await fetch(`${BRAND_CONFIG.apiUrl}${path}`, {
@@ -156,11 +161,10 @@ async function fetchWithBackendDetection(
     throw new BackendUnreachableError();
   }
 
-  // Khi chạy Vite dev proxy mà cổng 3000 chưa bật, Vite trả HTTP 500/502/504 dạng text/plain rỗng thay vì JSON của NestJS
+  // Khi chưa chạy Backend (proxy Vite dev trả 500/502/504 hoặc preview trả 404/405 HTML/text không phải JSON)
   const contentType = res.headers.get('content-type') || '';
   if (
-    IS_DEV &&
-    res.status >= 500 &&
+    (res.status >= 500 || res.status === 404 || res.status === 405) &&
     !contentType.toLowerCase().includes('application/json')
   ) {
     throw new BackendUnreachableError();
@@ -185,6 +189,7 @@ function sanitizeProductPayload(
   if (data.weightOrUnit !== undefined) clean.weightOrUnit = data.weightOrUnit;
   if (data.price !== undefined) clean.price = Number(data.price);
   if (data.imageUrl !== undefined) clean.imageUrl = data.imageUrl;
+  if (data.detailImageUrl !== undefined) clean.detailImageUrl = data.detailImageUrl;
   if (data.isAvailable !== undefined) clean.isAvailable = Boolean(data.isAvailable);
   if (data.isFeatured !== undefined) clean.isFeatured = Boolean(data.isFeatured);
   return clean;
@@ -261,7 +266,9 @@ export async function fetchCategories(): Promise<CatalogResult<Category[]>> {
     const data = (await res.json()) as Category[];
     return { data, fromFallback: false };
   } catch {
-    const fallback = IS_DEV ? getDevCategories() : FALLBACK_CATEGORIES;
+    const fallback = CAN_USE_LOCAL_FALLBACK
+      ? getDevCategories()
+      : FALLBACK_CATEGORIES;
     return { data: fallback, fromFallback: true };
   }
 }
@@ -276,7 +283,7 @@ export async function fetchProducts(
     const data = (await res.json()) as Product[];
     return { data, fromFallback: false };
   } catch {
-    const baseList = IS_DEV ? getDevProducts() : FALLBACK_PRODUCTS;
+    const baseList = CAN_USE_LOCAL_FALLBACK ? getDevProducts() : FALLBACK_PRODUCTS;
     const filtered = categoryId
       ? baseList.filter((p) => p.categoryId === categoryId)
       : baseList;
@@ -392,7 +399,7 @@ export async function adminGetMe(): Promise<{
       offlineDemo: false,
     };
   } catch (err) {
-    if (IS_DEV && err instanceof BackendUnreachableError) {
+    if (CAN_USE_LOCAL_FALLBACK && err instanceof BackendUnreachableError) {
       const session = getActiveDevSession();
       if (session) {
         return {
@@ -426,7 +433,7 @@ export async function adminLogin(
     const body = (await res.json()) as { username?: string };
     return { username: body.username || username.trim(), offlineDemo: false };
   } catch (err) {
-    if (IS_DEV && err instanceof BackendUnreachableError) {
+    if (CAN_USE_LOCAL_FALLBACK && err instanceof BackendUnreachableError) {
       const expectedPw =
         (typeof window !== 'undefined' &&
           window.localStorage.getItem(DEV_PW_KEY)) ||
@@ -451,7 +458,7 @@ export async function adminLogin(
 }
 
 export async function adminLogout(): Promise<void> {
-  if (IS_DEV && typeof window !== 'undefined') {
+  if (CAN_USE_LOCAL_FALLBACK && typeof window !== 'undefined') {
     try {
       window.localStorage.removeItem(DEV_SESSION_KEY);
     } catch {
@@ -467,7 +474,7 @@ export async function adminLogout(): Promise<void> {
       throw await parseHttpError(res, 'Không thể đăng xuất lúc này.');
     }
   } catch (err) {
-    if (IS_DEV && err instanceof BackendUnreachableError) {
+    if (CAN_USE_LOCAL_FALLBACK && err instanceof BackendUnreachableError) {
       return;
     }
     throw err;
@@ -491,7 +498,7 @@ export async function adminChangePassword(
       );
     }
   } catch (err) {
-    if (IS_DEV && err instanceof BackendUnreachableError) {
+    if (CAN_USE_LOCAL_FALLBACK && err instanceof BackendUnreachableError) {
       requireDevSession();
       const storedPw =
         (typeof window !== 'undefined' &&
@@ -538,7 +545,7 @@ export async function adminSaveSettings(
     }
     return saved;
   } catch (err) {
-    if (IS_DEV && err instanceof BackendUnreachableError) {
+    if (CAN_USE_LOCAL_FALLBACK && err instanceof BackendUnreachableError) {
       requireDevSession();
       writeLocalJson(DEV_SETTINGS_KEY, normalizedInput);
       if (typeof window !== 'undefined') {
@@ -574,7 +581,7 @@ export async function adminUploadImage(file: File): Promise<{ url: string }> {
     }
     return (await res.json()) as { url: string };
   } catch (err) {
-    if (IS_DEV && err instanceof BackendUnreachableError) {
+    if (CAN_USE_LOCAL_FALLBACK && err instanceof BackendUnreachableError) {
       requireDevSession();
       if (
         !ALLOWED_IMAGE_TYPES.has(file.type) ||
@@ -600,7 +607,7 @@ export async function adminFetchProducts(): Promise<CatalogResult<Product[]>> {
     const data = (await res.json()) as Product[];
     return { data, fromFallback: false };
   } catch (err) {
-    if (IS_DEV && err instanceof BackendUnreachableError) {
+    if (CAN_USE_LOCAL_FALLBACK && err instanceof BackendUnreachableError) {
       requireDevSession();
       return { data: getDevProducts(), fromFallback: true };
     }
@@ -622,7 +629,7 @@ export async function adminCreateProduct(
     }
     return (await res.json()) as Product;
   } catch (err) {
-    if (IS_DEV && err instanceof BackendUnreachableError) {
+    if (CAN_USE_LOCAL_FALLBACK && err instanceof BackendUnreachableError) {
       requireDevSession();
       const existing = getDevProducts();
       const nextId = existing.reduce((max, p) => Math.max(max, p.id), 0) + 1;
@@ -655,7 +662,7 @@ export async function adminUpdateProduct(
     }
     return (await res.json()) as Product;
   } catch (err) {
-    if (IS_DEV && err instanceof BackendUnreachableError) {
+    if (CAN_USE_LOCAL_FALLBACK && err instanceof BackendUnreachableError) {
       requireDevSession();
       const existing = getDevProducts();
       const idx = existing.findIndex((p) => p.id === id);
@@ -691,7 +698,7 @@ export async function adminDeleteProduct(id: number): Promise<void> {
       throw await parseHttpError(res, 'Không thể xóa món ăn này.');
     }
   } catch (err) {
-    if (IS_DEV && err instanceof BackendUnreachableError) {
+    if (CAN_USE_LOCAL_FALLBACK && err instanceof BackendUnreachableError) {
       requireDevSession();
       const existing = getDevProducts();
       writeLocalJson(
@@ -724,7 +731,7 @@ export async function adminCreateCategory(data: {
     }
     return (await res.json()) as Category;
   } catch (err) {
-    if (IS_DEV && err instanceof BackendUnreachableError) {
+    if (CAN_USE_LOCAL_FALLBACK && err instanceof BackendUnreachableError) {
       requireDevSession();
       const existing = getDevCategories();
       const nextId = existing.reduce((max, c) => Math.max(max, c.id), 0) + 1;
@@ -763,7 +770,7 @@ export async function adminUpdateCategory(
     }
     return (await res.json()) as Category;
   } catch (err) {
-    if (IS_DEV && err instanceof BackendUnreachableError) {
+    if (CAN_USE_LOCAL_FALLBACK && err instanceof BackendUnreachableError) {
       requireDevSession();
       const existing = getDevCategories();
       const idx = existing.findIndex((c) => c.id === id);
@@ -800,7 +807,7 @@ export async function adminDeleteCategory(id: number): Promise<void> {
       );
     }
   } catch (err) {
-    if (IS_DEV && err instanceof BackendUnreachableError) {
+    if (CAN_USE_LOCAL_FALLBACK && err instanceof BackendUnreachableError) {
       requireDevSession();
       const products = getDevProducts();
       if (products.some((p) => p.categoryId === id)) {

@@ -1,5 +1,9 @@
 import { BRAND_CONFIG } from '../config/brand';
 import type { Category, Product, SiteSettings } from '../types/shop';
+import {
+  DEFAULT_ORDER_MESSAGE_TEMPLATE,
+  DEFAULT_PREORDER_MESSAGE_TEMPLATE,
+} from '../utils/format';
 
 export const RIBBON_LABELS: Record<string, string> = {
   'gio-lua-la-chuoi': 'Bán chạy',
@@ -199,7 +203,7 @@ export const FALLBACK_PRODUCTS: Product[] = [
 export const FALLBACK_SITE_SETTINGS: SiteSettings = {
   brandName: BRAND_CONFIG.name,
   brandSubtitle: BRAND_CONFIG.subtitle,
-  logoUrl: '',
+  logoUrl: '/uploads/5bb08446-79ed-4c20-8468-0baede0155c3.png',
   district: BRAND_CONFIG.district,
   hours: BRAND_CONFIG.hours,
   closedDays: 'Mở cửa tất cả các ngày trong tuần · Nghỉ mùng 1–3 Tết',
@@ -261,6 +265,122 @@ export const FALLBACK_SITE_SETTINGS: SiteSettings = {
     'Ghi rõ ngày giờ ra lò, cách rán giòn và hạn dùng trên mỗi hộp',
   ],
   aboutImageUrl: '/images/products/gio-lua-la-chuoi.jpg',
+  menuTitle: 'Thực đơn',
+  menuDescription:
+    'Bấm vào từng nhóm để tra giá và quy cách đóng gói. Bấm vào tên món để xem hướng dẫn chiên/hấp chi tiết hoặc bấm + Giỏ để chọn nhanh.',
+  menuFooterNote:
+    '* Tất cả sản phẩm đều không hàn the, không bột pha. Có chia túi hút chân không 500g gửi đi xa hoặc mang lên máy bay.',
+  menuFooterHighlight: 'Miễn phí túi đá gel giữ lạnh nội thành',
+  faqEnabled: true,
+  faqEyebrow: 'CẨM NANG & FAQ',
+  faqTitle: 'Câu hỏi thường gặp',
+  faqDescription:
+    'Hướng dẫn chiên nem tôm giòn rụm, thời hạn bảo quản giò chả không hàn the và cách đặt giao nhanh. Điều chưa có ở đây xin cứ gọi bếp.',
+  faqItems: [
+    {
+      id: 'faq-1',
+      question:
+        'Rán nem tôm đất & chả ram chưa rán thế nào để vỏ giòn lâu không ngấm mỡ?',
+      answer:
+        'Khi lấy từ ngăn đông ra chỉ cần để 8–10 phút cho tách rời từng cuốn (không rã đông nhão). Thả vào chảo dầu ấm vừa (160°C), rán lửa nhỏ đều 5–7 phút rồi nhích lửa lớn 20 giây cuối để ép dầu thừa ra ngoài. Nếu dùng nồi chiên không dầu: phết lớp dầu mỏng, quay 175°C trong 8 phút rồi lật mặt thêm 4 phút.',
+    },
+    {
+      id: 'faq-2',
+      question:
+        'Giò lụa lá chuối & chả bò không hàn the bảo quản tủ lạnh được bao lâu?',
+      answer:
+        'Ở ngăn mát (2–4°C), giữ nguyên lớp lá chuối bọc quanh phần chưa cắt sẽ dùng ngon trong 5–7 ngày; trước bữa ăn có thể hấp cách thủy 5 phút cho giò mềm thơm như mới. Ở ngăn đông (-18°C), hút chân không giữ trọn vị trong 30 ngày.',
+    },
+    {
+      id: 'faq-3',
+      question:
+        'Quy trình chốt đơn qua Zalo / Facebook trên web hoạt động thế nào?',
+      answer:
+        'Khi bạn chọn món trong giỏ, điền thông tin nhận hàng và bấm đặt qua Zalo hoặc Facebook, hệ thống sẽ tự động tổng hợp và sao chép sẵn toàn bộ danh sách món, số lượng, tổng tiền và địa chỉ vào bộ nhớ tạm rồi mở khung chat của bếp — bạn chỉ cần nhấn Dán (Paste) và Gửi.',
+    },
+    {
+      id: 'faq-4',
+      question:
+        'Đặt mâm cỗ cúng hoặc quà biếu số lượng lớn cần báo trước bao lâu?',
+      answer:
+        'Với đơn lẻ ăn gia đình 1–3kg, bếp luôn có sẵn trong 4 mẻ mỗi ngày. Với đơn mâm cỗ từ 5kg hoặc đòn giò lễ 1kg buộc lạt đỏ biếu Tết/cơ quan, bạn nên nhắn trước 1 ngày để bếp chuẩn bị mẻ thịt sáng sớm riêng.',
+    },
+    {
+      id: 'faq-5',
+      question:
+        'Giao hàng nội thành các món nem chưa rán có sợ bị chảy nước không?',
+      answer:
+        'Mọi đơn có nem tôm chưa rán, chả ram hoặc chả cốm đều được bếp đóng trong hộp cứng lót màng chống dính kèm túi giữ nhiệt và đá gel sạch, giao hỏa tốc nội thành trong 1–2 giờ nên luôn khô ráo mát lạnh.',
+    },
+    {
+      id: 'faq-6',
+      question:
+        'Nhà có trẻ nhỏ muốn đặt giò chả ít tiêu cay có được không?',
+      answer:
+        'Giò lụa lá chuối, chả cốm làng Vòng và chả quế của bếp vị thanh dịu rất hợp cho bé. Riêng chả bò Đà Nẵng có tiêu hạt đậm vị — nếu cần mẻ ít tiêu riêng, bạn ghi chú vào ô Ghi chú bếp khi đặt trước 1 buổi nhé.',
+    },
+  ],
+  preOrderEnabled: true,
+  preOrderBgImage: '/images/products/cha-bo-da-nang.jpg',
+  preOrderEyebrow: 'ORDER',
+  preOrderTitleLine1: 'Đặt mâm cỗ · đơn số lượng',
+  preOrderTitleLine2: '& quà biếu',
+  preOrderSubtitle:
+    'Để lại ngày giờ cần nhận và số lượng dự kiến, bếp sẽ liên hệ xác nhận ngay trong khung giờ mở cửa.',
+  preOrderDescription:
+    'Nhận chuẩn bị đòn giò lễ 1kg buộc lạt đỏ, khay nem tôm đất chưa rán cho tiệc gia đình, hộp quà hút chân không đi máy bay hoặc đơn bếp ăn cơ quan. Mỗi ngày bếp chỉ quết số lượng giới hạn theo thịt nóng sáng sớm.',
+  preOrderBullets: [
+    'Đòn giò lễ 1kg & giò thủ ép khuôn đặt trước 1 ngày',
+    'Chia sẵn túi hút chân không 250g / 500g kèm nhãn hạn dùng',
+    'Đơn tập thể từ 1.000.000₫ hỗ trợ phí giao tận nơi',
+    'Tặng kèm tương ớt Bắc nhà làm & đá gel giữ lạnh',
+  ],
+  preOrderSteps: [
+    '1. Điền yêu cầu đặt trước',
+    '2. Tự sao chép & chuyển Zalo',
+    '3. Bếp gọi chốt giờ giao nóng',
+  ],
+  preOrderFormTitle: 'Yêu cầu đặt cỗ · số lượng',
+  preOrderFormSubtitle:
+    'Nếu đặt lẻ ăn ngay trong ngày, bạn có thể chọn món trực tiếp ở bảng Thực đơn phía trên.',
+  preOrderTypes: [
+    'Đặt mâm cỗ cúng / giỗ chạp gia đình',
+    'Đặt hộp quà biếu hút chân không (gửi đi xa)',
+    'Đặt số lượng lớn cho công ty / tiệc liên hoan',
+    'Đặt riêng mẻ giò chả ít tiêu cho trẻ nhỏ',
+  ],
+  preOrderSubmitLabel: 'Gửi yêu cầu đặt bếp qua Zalo',
+  orderMessageTemplate: DEFAULT_ORDER_MESSAGE_TEMPLATE,
+  preOrderMessageTemplate: DEFAULT_PREORDER_MESSAGE_TEMPLATE,
+  visitEnabled: true,
+  visitEyebrow: 'VISIT',
+  visitTitle: 'Đường đến · giờ mở bếp',
+  visitDeliveryNote:
+    'Ghé lấy trực tiếp tại quầy hoặc giao hỏa tốc giữ lạnh 1–2 giờ',
+  visitMapUrl: '',
+  visitImageUrl: '/images/products/cha-ram-tom-dat.jpg',
+  visitCardEyebrow: 'QUẦY BẾP & GIAO NHANH',
+  visitCtaLabel: 'Chọn món giao ngay',
+  tetThemeEnabled: true,
+  tetTopBannerText:
+    'Nhận đặt Giò lễ 1kg buộc lạt đỏ, Bánh chưng & Mâm cỗ Tết — Giao nóng tận nhà',
+  tetWishes: [
+    {
+      tag: 'Lộc Đầu Xuân',
+      title: 'An Khang Thịnh Vượng — Xuân Đinh Mùi 2027',
+      body: 'Chúc gia đình năm mới sức khỏe dồi dào, mâm cơm đoàn viên luôn đủ đầy giò chả thơm ngon tròn vị!',
+    },
+    {
+      tag: 'Phúc Trọn Vẹn',
+      title: 'Vạn Sự Như Ý — Tài Lộc Đầy Nhà',
+      body: 'Kính chúc quý khách một năm Đinh Mùi hanh thông, bình an và ấm áp bên người thân yêu.',
+    },
+    {
+      tag: 'Quà Biếu Tết',
+      title: 'Tấn Tài Tấn Lộc — Bếp Ấm Quanh Năm',
+      body: 'Mừng xuân 2027, bếp nhận đặt trước giò lễ 1kg buộc lạt đỏ & khay nem tôm cúng tất niên, giao nóng đúng hẹn!',
+    },
+  ],
 };
 
 export function normalizeSiteSettings(
@@ -272,6 +392,11 @@ export function normalizeSiteSettings(
       heroSlides: FALLBACK_SITE_SETTINGS.heroSlides.map((s) => ({ ...s })),
       stats: FALLBACK_SITE_SETTINGS.stats.map((s) => ({ ...s })),
       aboutBullets: [...FALLBACK_SITE_SETTINGS.aboutBullets],
+      faqItems: FALLBACK_SITE_SETTINGS.faqItems.map((item) => ({ ...item })),
+      preOrderBullets: [...FALLBACK_SITE_SETTINGS.preOrderBullets],
+      preOrderSteps: [...FALLBACK_SITE_SETTINGS.preOrderSteps],
+      preOrderTypes: [...FALLBACK_SITE_SETTINGS.preOrderTypes],
+      tetWishes: FALLBACK_SITE_SETTINGS.tetWishes.map((w) => ({ ...w })),
     };
   }
 
@@ -370,5 +495,156 @@ export function normalizeSiteSettings(
       typeof raw.aboutImageUrl === 'string' && raw.aboutImageUrl.trim()
         ? raw.aboutImageUrl
         : FALLBACK_SITE_SETTINGS.aboutImageUrl,
+    menuTitle:
+      typeof raw.menuTitle === 'string'
+        ? raw.menuTitle
+        : FALLBACK_SITE_SETTINGS.menuTitle,
+    menuDescription:
+      typeof raw.menuDescription === 'string'
+        ? raw.menuDescription
+        : FALLBACK_SITE_SETTINGS.menuDescription,
+    menuFooterNote:
+      typeof raw.menuFooterNote === 'string'
+        ? raw.menuFooterNote
+        : FALLBACK_SITE_SETTINGS.menuFooterNote,
+    menuFooterHighlight:
+      typeof raw.menuFooterHighlight === 'string'
+        ? raw.menuFooterHighlight
+        : FALLBACK_SITE_SETTINGS.menuFooterHighlight,
+    faqEnabled:
+      typeof raw.faqEnabled === 'boolean'
+        ? raw.faqEnabled
+        : FALLBACK_SITE_SETTINGS.faqEnabled,
+    faqEyebrow:
+      typeof raw.faqEyebrow === 'string'
+        ? raw.faqEyebrow
+        : FALLBACK_SITE_SETTINGS.faqEyebrow,
+    faqTitle:
+      typeof raw.faqTitle === 'string'
+        ? raw.faqTitle
+        : FALLBACK_SITE_SETTINGS.faqTitle,
+    faqDescription:
+      typeof raw.faqDescription === 'string'
+        ? raw.faqDescription
+        : FALLBACK_SITE_SETTINGS.faqDescription,
+    faqItems: Array.isArray(raw.faqItems)
+      ? raw.faqItems
+          .filter(
+            (item): item is { id: string; question: string; answer: string } =>
+              Boolean(item) &&
+              typeof item.question === 'string' &&
+              typeof item.answer === 'string',
+          )
+          .map((item, idx) => ({
+            id: item.id || `faq-${idx + 1}`,
+            question: item.question,
+            answer: item.answer,
+          }))
+      : FALLBACK_SITE_SETTINGS.faqItems.map((item) => ({ ...item })),
+    preOrderEnabled:
+      typeof raw.preOrderEnabled === 'boolean'
+        ? raw.preOrderEnabled
+        : FALLBACK_SITE_SETTINGS.preOrderEnabled,
+    preOrderBgImage:
+      typeof raw.preOrderBgImage === 'string'
+        ? raw.preOrderBgImage
+        : FALLBACK_SITE_SETTINGS.preOrderBgImage,
+    preOrderEyebrow:
+      typeof raw.preOrderEyebrow === 'string'
+        ? raw.preOrderEyebrow
+        : FALLBACK_SITE_SETTINGS.preOrderEyebrow,
+    preOrderTitleLine1:
+      typeof raw.preOrderTitleLine1 === 'string'
+        ? raw.preOrderTitleLine1
+        : FALLBACK_SITE_SETTINGS.preOrderTitleLine1,
+    preOrderTitleLine2:
+      typeof raw.preOrderTitleLine2 === 'string'
+        ? raw.preOrderTitleLine2
+        : FALLBACK_SITE_SETTINGS.preOrderTitleLine2,
+    preOrderSubtitle:
+      typeof raw.preOrderSubtitle === 'string'
+        ? raw.preOrderSubtitle
+        : FALLBACK_SITE_SETTINGS.preOrderSubtitle,
+    preOrderDescription:
+      typeof raw.preOrderDescription === 'string'
+        ? raw.preOrderDescription
+        : FALLBACK_SITE_SETTINGS.preOrderDescription,
+    preOrderBullets: Array.isArray(raw.preOrderBullets)
+      ? raw.preOrderBullets.filter((b): b is string => typeof b === 'string')
+      : [...FALLBACK_SITE_SETTINGS.preOrderBullets],
+    preOrderSteps: Array.isArray(raw.preOrderSteps)
+      ? raw.preOrderSteps.filter((s): s is string => typeof s === 'string')
+      : [...FALLBACK_SITE_SETTINGS.preOrderSteps],
+    preOrderFormTitle:
+      typeof raw.preOrderFormTitle === 'string'
+        ? raw.preOrderFormTitle
+        : FALLBACK_SITE_SETTINGS.preOrderFormTitle,
+    preOrderFormSubtitle:
+      typeof raw.preOrderFormSubtitle === 'string'
+        ? raw.preOrderFormSubtitle
+        : FALLBACK_SITE_SETTINGS.preOrderFormSubtitle,
+    preOrderTypes: Array.isArray(raw.preOrderTypes)
+      ? raw.preOrderTypes.filter((t): t is string => typeof t === 'string')
+      : [...FALLBACK_SITE_SETTINGS.preOrderTypes],
+    preOrderSubmitLabel:
+      typeof raw.preOrderSubmitLabel === 'string'
+        ? raw.preOrderSubmitLabel
+        : FALLBACK_SITE_SETTINGS.preOrderSubmitLabel,
+    orderMessageTemplate:
+      typeof raw.orderMessageTemplate === 'string'
+        ? raw.orderMessageTemplate
+        : FALLBACK_SITE_SETTINGS.orderMessageTemplate,
+    preOrderMessageTemplate:
+      typeof raw.preOrderMessageTemplate === 'string'
+        ? raw.preOrderMessageTemplate
+        : FALLBACK_SITE_SETTINGS.preOrderMessageTemplate,
+    visitEnabled:
+      typeof raw.visitEnabled === 'boolean'
+        ? raw.visitEnabled
+        : FALLBACK_SITE_SETTINGS.visitEnabled,
+    visitEyebrow:
+      typeof raw.visitEyebrow === 'string'
+        ? raw.visitEyebrow
+        : FALLBACK_SITE_SETTINGS.visitEyebrow,
+    visitTitle:
+      typeof raw.visitTitle === 'string'
+        ? raw.visitTitle
+        : FALLBACK_SITE_SETTINGS.visitTitle,
+    visitDeliveryNote:
+      typeof raw.visitDeliveryNote === 'string'
+        ? raw.visitDeliveryNote
+        : FALLBACK_SITE_SETTINGS.visitDeliveryNote,
+    visitMapUrl:
+      typeof raw.visitMapUrl === 'string'
+        ? raw.visitMapUrl
+        : FALLBACK_SITE_SETTINGS.visitMapUrl,
+    visitImageUrl:
+      typeof raw.visitImageUrl === 'string'
+        ? raw.visitImageUrl
+        : FALLBACK_SITE_SETTINGS.visitImageUrl,
+    visitCardEyebrow:
+      typeof raw.visitCardEyebrow === 'string'
+        ? raw.visitCardEyebrow
+        : FALLBACK_SITE_SETTINGS.visitCardEyebrow,
+    visitCtaLabel:
+      typeof raw.visitCtaLabel === 'string'
+        ? raw.visitCtaLabel
+        : FALLBACK_SITE_SETTINGS.visitCtaLabel,
+    tetThemeEnabled:
+      typeof raw.tetThemeEnabled === 'boolean'
+        ? raw.tetThemeEnabled
+        : FALLBACK_SITE_SETTINGS.tetThemeEnabled,
+    tetTopBannerText:
+      typeof raw.tetTopBannerText === 'string'
+        ? raw.tetTopBannerText
+        : FALLBACK_SITE_SETTINGS.tetTopBannerText,
+    tetWishes:
+      Array.isArray(raw.tetWishes) && raw.tetWishes.length > 0
+        ? raw.tetWishes.map((w, idx) => ({
+            tag: typeof w?.tag === 'string' ? w.tag : `Lộc ${idx + 1}`,
+            title: typeof w?.title === 'string' ? w.title : '',
+            body: typeof w?.body === 'string' ? w.body : '',
+          }))
+        : FALLBACK_SITE_SETTINGS.tetWishes.map((w) => ({ ...w })),
   };
 }

@@ -161,6 +161,165 @@
   will-change: transform;
 }
 
+/* =========================================================
+   DEMO CHỦ ĐỀ TẾT ĐINH MÙI 2027 (Đỏ son - Vàng đồng - Giấy dó)
+   ========================================================= */
+.theme-tet-2027 {
+  background-color: #FDF7EC;
+}
+
+.theme-tet-2027 section#about,
+.theme-tet-2027 section#signature,
+.theme-tet-2027 section#visit {
+  background-color: #FDF7EC;
+}
+
+.theme-tet-2027 section#thuc-don,
+.theme-tet-2027 section#faq {
+  background-color: #F7EAD3;
+}
+
+.theme-tet-2027 .menu-leader {
+  border-bottom-color: rgba(212, 160, 36, 0.52);
+}
+
+.theme-tet-2027 .card-lift {
+  background-color: #FFFDF8;
+  border-color: rgba(184, 41, 37, 0.16);
+}
+
+.theme-tet-2027 .card-lift:hover {
+  border-color: rgba(184, 41, 37, 0.42);
+  box-shadow: 0 18px 34px -14px rgba(158, 27, 27, 0.18);
+}
+
+.theme-tet-2027 footer {
+  background: linear-gradient(180deg, #6E1010 0%, #4E0B0B 100%);
+  border-top: 2px solid rgba(229, 184, 75, 0.55);
+}
+
+/* Đổi màu toàn bộ nút bấm, tab đang chọn & nhãn điểm nhấn sang Đỏ son - Vàng đồng Tết 2027 */
+.theme-tet-2027 :is(button, a, span)[class*="bg-[#283E30]"] {
+  background-color: #9E1B1B;
+  border-color: rgba(229, 184, 75, 0.55);
+  color: #FFF9EC;
+}
+
+.theme-tet-2027 :is(button, a)[class*="bg-[#283E30]"]:hover:not(:disabled) {
+  background-color: #7D1313;
+  border-color: #E5B84B;
+}
+
+.theme-tet-2027 :is(button, a)[class*="bg-[#222423]"] {
+  background-color: #5E1212;
+  border-color: rgba(229, 184, 75, 0.45);
+  color: #FFF9EC;
+}
+
+.theme-tet-2027 :is(button, a)[class*="bg-[#222423]"]:hover:not(:disabled) {
+  background-color: #821818;
+  border-color: #E5B84B;
+}
+
+.theme-tet-2027 :is(button, a)[class*="bg-[#B83B2B]"] {
+  background-color: #C4251D;
+  color: #FFF9EC;
+}
+
+.theme-tet-2027 :is(button, a)[class*="bg-[#B83B2B]"]:hover:not(:disabled) {
+  background-color: #9E1B1B;
+}
+
+.theme-tet-2027 button[class*="hover:bg-[#283E30]"]:hover:not(:disabled) {
+  background-color: #9E1B1B;
+  border-color: #9E1B1B;
+  color: #FFF9EC;
+}
+
+.theme-tet-2027 [class*="text-[#283E30]"] {
+  color: #9E1B1B;
+}
+
+.theme-tet-2027 [class*="border-[#283E30]"] {
+  border-color: #9E1B1B;
+}
+
+.theme-tet-2027 button[role="tab"][aria-selected="false"] {
+  background-color: #FFFDF8;
+  border-color: rgba(158, 27, 27, 0.22);
+  color: #5E1212;
+}
+
+.theme-tet-2027 button[role="tab"][aria-selected="false"]:hover {
+  border-color: #9E1B1B;
+  background-color: #FDF2DD;
+}
+
+@keyframes tet-sway {
+  0%,
+  100% {
+    transform: rotate(-2.4deg);
+  }
+  50% {
+    transform: rotate(2.4deg);
+  }
+}
+
+.tet-sway {
+  transform-origin: top center;
+  animation: tet-sway 5.2s ease-in-out infinite;
+}
+
+.tet-sway-delayed {
+  transform-origin: top center;
+  animation: tet-sway 5.8s ease-in-out 1.4s infinite;
+}
+
+@keyframes tet-petal-fall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.72;
+  }
+  88% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(42px, 105vh, 0) rotate(260deg);
+    opacity: 0;
+  }
+}
+
+.tet-petal {
+  position: absolute;
+  top: -16px;
+  width: 9px;
+  height: 9px;
+  border-radius: 65% 35% 65% 35%;
+  opacity: 0;
+  animation-name: tet-petal-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes tet-firework-pulse {
+  0%,
+  100% {
+    transform: scale(0.94);
+    opacity: 0.22;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.45;
+  }
+}
+
+.tet-firework-pulse {
+  animation: tet-firework-pulse 6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

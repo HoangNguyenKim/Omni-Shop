@@ -99,12 +99,17 @@ export class OrdersService {
       const dateStamp = this.formatDateStamp();
       const prefix = `DH-${dateStamp}-`;
 
-      const latestOrder = await manager
+      const orderCodeQuery = manager
         .createQueryBuilder(Order, 'o')
-        .setLock('pessimistic_write')
         .where('o.orderCode LIKE :prefix', { prefix: `${prefix}%` })
-        .orderBy('o.id', 'DESC')
-        .getOne();
+        .orderBy('o.id', 'DESC');
+
+      const driverType = this.dataSource?.options?.type;
+      if (driverType !== 'better-sqlite3' && driverType !== 'sqljs') {
+        orderCodeQuery.setLock('pessimistic_write');
+      }
+
+      const latestOrder = await orderCodeQuery.getOne();
 
       let nextSeq = 1;
       if (latestOrder?.orderCode) {

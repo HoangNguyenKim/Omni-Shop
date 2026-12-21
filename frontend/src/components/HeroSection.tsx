@@ -2,6 +2,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSiteSettings } from '../context/SiteSettingsContext';
+import { TetBanhChungSealIcon } from './Tet2027Theme';
 import { FALLBACK_SITE_SETTINGS } from '../data/fallbackCatalog';
 
 const SETTLE_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -137,24 +138,28 @@ export function HeroSection() {
               )
             }
             aria-label="Ảnh trước"
-            className="w-8 h-8 rounded-full border border-[#FFFFFF]/45 bg-[#171A18]/45 hover:bg-[#171A18]/80 text-[#FFFFFF] flex items-center justify-center cursor-pointer"
+            className="w-10 h-10 rounded-full border border-[#FFFFFF]/55 bg-[#171A18]/65 hover:bg-[#171A18]/90 text-[#FFFFFF] flex items-center justify-center cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             {slides.map((s, idx) => (
               <button
                 key={s.id}
                 type="button"
                 onClick={() => setSlideIndex(idx)}
                 aria-label={`Chuyển tới slide ${idx + 1}`}
-                className={`h-2 rounded-full border-0 cursor-pointer transition-all duration-300 ${
-                  idx === safeIndex
-                    ? 'w-6 bg-[#FFFFFF]'
-                    : 'w-2 bg-[#FFFFFF]/45 hover:bg-[#FFFFFF]/70'
-                }`}
-              />
+                className="min-w-6 h-8 flex items-center justify-center bg-transparent border-0 p-1 cursor-pointer"
+              >
+                <span
+                  className={`block h-2 rounded-full transition-all duration-300 ${
+                    idx === safeIndex
+                      ? 'w-6 bg-[#FFFFFF]'
+                      : 'w-2 bg-[#FFFFFF]/50 hover:bg-[#FFFFFF]/80'
+                  }`}
+                />
+              </button>
             ))}
           </div>
 
@@ -162,18 +167,22 @@ export function HeroSection() {
             type="button"
             onClick={() => setSlideIndex((prev) => (prev + 1) % slides.length)}
             aria-label="Ảnh tiếp theo"
-            className="w-8 h-8 rounded-full border border-[#FFFFFF]/45 bg-[#171A18]/45 hover:bg-[#171A18]/80 text-[#FFFFFF] flex items-center justify-center cursor-pointer"
+            className="w-10 h-10 rounded-full border border-[#FFFFFF]/55 bg-[#171A18]/65 hover:bg-[#171A18]/90 text-[#FFFFFF] flex items-center justify-center cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
       )}
 
-      {/* Con dấu mộc tròn xoay chậm góc phải dưới (đúng chuẩn mẫu KWEB Tiệm bánh Ấm) */}
-      {settings.sealText.trim() !== '' && (
+      {/* Con dấu mộc tròn xoay chậm góc phải dưới (tự đổi sang phiên bản Tết Đinh Mùi 2027 khi bật) */}
+      {(settings.tetThemeEnabled || settings.sealText.trim() !== '') && (
         <div
           aria-hidden="true"
-          className="hidden md:flex items-center justify-center absolute right-12 lg:right-24 bottom-12 z-20 w-32 h-32 rounded-full bg-[#181B19]/50 border border-[#FFFFFF]/25"
+          className={`hidden md:flex items-center justify-center absolute right-12 lg:right-24 bottom-12 z-20 w-32 h-32 rounded-full backdrop-blur-[2px] shadow-lg ${
+            settings.tetThemeEnabled
+              ? 'bg-[#8E1515]/88 border-2 border-[#E5B84B]'
+              : 'bg-[#181B19]/78 border border-[#FFFFFF]/35'
+          }`}
         >
           <svg viewBox="0 0 120 120" className="w-28 h-28 seal-spin">
             <defs>
@@ -183,35 +192,41 @@ export function HeroSection() {
               />
             </defs>
             <text
-              fill="#FFFFFF"
+              fill={settings.tetThemeEnabled ? '#F7D57E' : '#FFFFFF'}
               fontSize="8.3"
               fontWeight="600"
               letterSpacing="2.1px"
             >
               <textPath href="#kwebSealCircle" startOffset="0%">
-                {settings.sealText}
+                {settings.tetThemeEnabled
+                  ? 'XUÂN ĐINH MÙI 2027 · GIÒ LỄ BUỘC LẠT ĐỎ · '
+                  : settings.sealText}
               </textPath>
             </text>
           </svg>
-          <svg
-            viewBox="0 0 36 36"
-            className="absolute w-9 h-9 text-[#FFFFFF]"
-            fill="none"
-          >
-            <ellipse
-              cx="18"
-              cy="19"
-              rx="12"
-              ry="7"
-              stroke="currentColor"
-              strokeWidth="1.5"
-            />
-            <path
-              d="M13 12.5V25.5M18 12V26M23 12.5V25.5"
-              stroke="currentColor"
-              strokeWidth="1.3"
-            />
-          </svg>
+          {settings.tetThemeEnabled ? (
+            <TetBanhChungSealIcon className="absolute w-10 h-10" />
+          ) : (
+            <svg
+              viewBox="0 0 36 36"
+              className="absolute w-9 h-9 text-[#FFFFFF]"
+              fill="none"
+            >
+              <ellipse
+                cx="18"
+                cy="19"
+                rx="12"
+                ry="7"
+                stroke="currentColor"
+                strokeWidth="1.5"
+              />
+              <path
+                d="M13 12.5V25.5M18 12V26M23 12.5V25.5"
+                stroke="currentColor"
+                strokeWidth="1.3"
+              />
+            </svg>
+          )}
         </div>
       )}
     </section>

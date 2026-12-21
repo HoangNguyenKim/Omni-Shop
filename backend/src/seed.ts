@@ -304,7 +304,7 @@ const isMainModule =
 
 if (isMainModule) {
   const { config } = await import('dotenv');
-  const { LOCAL_STORE_PATH } = await import('./common/paths.js');
+  const { LOCAL_STORE_PATH, SQLITE_DB_PATH } = await import('./common/paths.js');
   const { ensureDatabaseExists } = await import('./database/ensure-database.js');
   const { LocalJsonDataSource } = await import(
     './database/local-json-datasource.js'
@@ -313,9 +313,21 @@ if (isMainModule) {
   const { OrderItem } = await import('./orders/entities/order-item.entity.js');
 
   config();
-  const sqlAvailable = await ensureDatabaseExists();
+  const dbReady = await ensureDatabaseExists();
+  const dbType = (process.env.DB_TYPE ?? 'sqlite').trim().toLowerCase();
 
-  if (sqlAvailable) {
+  if (dbReady && (dbType === 'sqlite' || dbType === 'better-sqlite3')) {
+    const ds = new DataSource({
+      type: 'better-sqlite3',
+      database: process.env.DB_PATH?.trim() || SQLITE_DB_PATH,
+      entities: [Category, Product, Order, OrderItem, Admin, SiteSetting],
+      synchronize: true,
+      enableWAL: true,
+    });
+    await ds.initialize();
+    await runSeed(ds);
+    await ds.destroy();
+  } else if (dbReady) {
     const ds = new DataSource({
       type: 'mssql',
       host: process.env.DB_HOST ?? 'localhost',

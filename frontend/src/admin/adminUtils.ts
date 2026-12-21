@@ -239,7 +239,15 @@ export function extractFacebookIdentifier(input: string): string {
       const segments = url.pathname
         .split('/')
         .map((s) => s.trim())
-        .filter((s) => s.length > 0 && s !== 'p' && s !== 'pages' && s !== 'profile.php');
+        .filter(
+          (s) =>
+            s.length > 0 &&
+            s !== 'p' &&
+            s !== 'pages' &&
+            s !== 'profile.php' &&
+            s !== 'messages' &&
+            s !== 't',
+        );
 
       if (segments.length > 0) {
         return segments[segments.length - 1];
@@ -250,4 +258,18 @@ export function extractFacebookIdentifier(input: string): string {
   }
 
   return trimmed.replace(/^@+/, '').replace(/\/+$/, '');
+}
+
+/**
+ * Tạo đường dẫn mở khung chat Messenger tương thích cả Username lẫn ID dạng số (VD: 615...).
+ * - ID toàn chữ số: dùng `https://www.facebook.com/messages/t/<id>` (vì `m.me/<id>` thường lỗi với tài khoản/trang mới dạng 615...).
+ * - Username chữ: dùng `https://m.me/<username>`.
+ */
+export function buildFacebookMessengerUrl(input: string): string {
+  const id = extractFacebookIdentifier(input);
+  if (!id) return 'https://www.facebook.com/messages';
+  if (/^\d+$/.test(id)) {
+    return `https://www.facebook.com/messages/t/${id}`;
+  }
+  return `https://m.me/${id}`;
 }

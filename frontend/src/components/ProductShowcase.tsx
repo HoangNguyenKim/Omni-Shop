@@ -2,7 +2,12 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Check, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useCart } from '../context/CartContext';
-import { RIBBON_LABELS } from '../data/fallbackCatalog';
+import { useSiteSettings } from '../context/SiteSettingsContext';
+import {
+  BanhChungSvg,
+  TetBlossomBranchSvg,
+  TetCornerOrnamentSvg,
+} from './Tet2027Theme';
 import type { Category, Product } from '../types/shop';
 import { formatVND } from '../utils/format';
 
@@ -125,9 +130,13 @@ export function ProductShowcase({
   usingFallback,
   onSelectProduct,
 }: ProductShowcaseProps) {
+  const { settings } = useSiteSettings();
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(
     null,
   );
+  const menuFooterNote = settings.menuFooterNote.trim();
+  const menuFooterHighlight = settings.menuFooterHighlight.trim();
+  const hasMenuFooter = menuFooterNote.length > 0 || menuFooterHighlight.length > 0;
 
   const filteredProducts =
     selectedCategoryId === null
@@ -139,9 +148,7 @@ export function ProductShowcase({
   const previewBadge = previewProduct
     ? previewOutOfStock
       ? 'Tạm hết mẻ'
-      : previewProduct.badgeText?.trim() ||
-        RIBBON_LABELS[previewProduct.slug] ||
-        'Mẻ mới'
+      : previewProduct.badgeText?.trim() || ''
     : '';
 
   return (
@@ -162,20 +169,20 @@ export function ProductShowcase({
               id="menu-heading"
               className="m-0 font-serif text-[28px] sm:text-[32px] md:text-[42px] leading-[1.15] text-[#222423]"
             >
-              Thực đơn
+              {settings.menuTitle.trim() || 'Thực đơn'}
             </h2>
           </div>
 
-          <div className="lg:col-span-7">
-            <p className="m-0 text-[15px] leading-[1.68] text-[#4A4D4A]">
-              Bấm vào từng nhóm để tra giá và quy cách đóng gói. Bấm vào tên món
-              để xem hướng dẫn chiên/hấp chi tiết hoặc bấm{' '}
-              <strong className="text-[#222423]">+ Giỏ</strong> để chọn nhanh.
-            </p>
-          </div>
+          {settings.menuDescription.trim() && (
+            <div className="lg:col-span-7">
+              <p className="m-0 text-[15px] leading-[1.68] text-[#4A4D4A]">
+                {settings.menuDescription}
+              </p>
+            </div>
+          )}
         </div>
 
-        {usingFallback && (
+        {usingFallback && import.meta.env.VITE_STANDALONE_DEMO !== 'true' && (
           <div
             role="status"
             className="mb-6 px-4 py-3 rounded-[2px] border border-[#D99B26]/45 bg-[#FFFFFF] text-[13.5px] text-[#4A4D4A]"
@@ -186,8 +193,26 @@ export function ProductShowcase({
           </div>
         )}
 
-        {/* Khung Thực đơn nền trắng trung tâm chuẩn mẫu KWEB (#menu card) */}
-        <div className="bg-[#FFFFFF] border border-[#222423]/10 rounded-[3px] p-4 sm:p-8 lg:p-10 shadow-xs">
+        {/* Khung Thực đơn nền trắng trung tâm (kiểu Thực Đơn Tiệc Xuân khi bật Tết) */}
+        <div
+          className={`relative overflow-hidden rounded-[4px] p-4 sm:p-8 lg:p-10 shadow-xs ${
+            settings.tetThemeEnabled
+              ? 'bg-[#FFFDF8] border-2 border-[#D4A024]/55'
+              : 'bg-[#FFFFFF] border border-[#222423]/10'
+          }`}
+        >
+          {settings.tetThemeEnabled && (
+            <>
+              <TetCornerOrnamentSvg position="tl" />
+              <TetCornerOrnamentSvg position="tr" />
+              <TetCornerOrnamentSvg position="bl" />
+              <TetCornerOrnamentSvg position="br" />
+              <TetBlossomBranchSvg
+                variant="mai"
+                className="hidden sm:block pointer-events-none absolute top-0 right-0 w-36 h-24 opacity-80"
+              />
+            </>
+          )}
           {/* Hàng nút lọc hình viên thuốc (Pill Tabs) */}
           <div
             role="tablist"
@@ -244,7 +269,11 @@ export function ProductShowcase({
                     <button
                       type="button"
                       onClick={() => onSelectProduct(previewProduct)}
-                      className="relative block w-full p-0 border-0 rounded-[2px] overflow-hidden aspect-[4/3] bg-[#EFECE4] cursor-pointer text-left"
+                      className={`relative block w-full p-0 rounded-[4px] overflow-hidden aspect-[4/3] bg-[#EFECE4] cursor-pointer text-left ${
+                        settings.tetThemeEnabled
+                          ? 'border-2 border-[#D4A024]/60 shadow-xs'
+                          : 'border-0'
+                      }`}
                     >
                       <img
                         src={previewProduct.imageUrl}
@@ -253,15 +282,19 @@ export function ProductShowcase({
                           previewOutOfStock ? 'opacity-75 grayscale-[25%]' : ''
                         }`}
                       />
-                      <span
-                        className={`absolute top-3 left-3 -rotate-2 px-2.5 py-1 text-[11.5px] font-semibold tracking-tight shadow-xs ${
-                          previewOutOfStock
-                            ? 'bg-[#3A3D3B] border border-[#3A3D3B] text-[#FAF9F5]'
-                            : 'bg-[#FFFFFF] border border-[#222423] text-[#222423]'
-                        }`}
-                      >
-                        {previewBadge}
-                      </span>
+                      {previewBadge && (
+                        <span
+                          className={`absolute top-3 left-3 -rotate-2 px-2.5 py-1 text-[11.5px] font-semibold tracking-tight shadow-xs ${
+                            previewOutOfStock
+                              ? 'bg-[#3A3D3B] border border-[#3A3D3B] text-[#FAF9F5]'
+                              : settings.tetThemeEnabled
+                                ? 'bg-[#9E1B1B] border border-[#F4CE6A] text-[#FFF6DF]'
+                                : 'bg-[#FFFFFF] border border-[#222423] text-[#222423]'
+                          }`}
+                        >
+                          {previewBadge}
+                        </span>
+                      )}
                     </button>
                     <div className="mt-2.5 sm:mt-3 flex items-baseline justify-between gap-3 text-[12.5px] sm:text-[13px] text-[#6E716D]">
                       <span className="font-medium text-[#222423] min-w-0">
@@ -297,16 +330,28 @@ export function ProductShowcase({
             </div>
           </div>
 
-          {/* Dòng ghi chú chân bảng thực đơn chuẩn mẫu KWEB */}
-          <div className="mt-6 sm:mt-8 pt-4 border-t border-[#222423]/10 text-[12.5px] sm:text-[13px] leading-[1.55] text-[#6E716D] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <span>
-              * Tất cả sản phẩm đều không hàn the, không bột pha. Có chia túi
-              hút chân không 500g gửi đi xa hoặc mang lên máy bay.
-            </span>
-            <span className="font-medium text-[#283E30] sm:shrink-0">
-              Miễn phí túi đá gel giữ lạnh nội thành
-            </span>
-          </div>
+          {/* Dòng ghi chú chân bảng thực đơn (tự ẩn khi chủ quán xóa trống cả 2 dòng) */}
+          {hasMenuFooter && (
+            <div
+              className={`mt-6 sm:mt-8 pt-4 border-t text-[12.5px] sm:text-[13px] leading-[1.55] text-[#6E716D] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                settings.tetThemeEnabled
+                  ? 'border-[#D4A024]/35'
+                  : 'border-[#222423]/10'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                {settings.tetThemeEnabled && (
+                  <BanhChungSvg className="w-8 h-8 shrink-0 hidden sm:block" />
+                )}
+                {menuFooterNote ? <span>{menuFooterNote}</span> : <span />}
+              </div>
+              {menuFooterHighlight && (
+                <span className="font-medium text-[#283E30] sm:shrink-0">
+                  {menuFooterHighlight}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </section>

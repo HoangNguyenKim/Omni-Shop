@@ -19,9 +19,9 @@ export class Admin {
   @Column({ type: 'int', default: 0 })
   failedAttempts: number;
 
-  @Column({ type: 'datetime2', nullable: true })
+  @Column({ type: 'datetime', nullable: true })
   lockedUntil: Date | null;
 
-  @CreateDateColumn({ type: 'datetime2' })
+  @CreateDateColumn()
   createdAt: Date;
 }

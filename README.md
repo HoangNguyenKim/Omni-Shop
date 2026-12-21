@@ -14,8 +14,8 @@ Hệ thống được thiết kế theo mô hình **gọn nhẹ cho tiệm ăn t
 | :--- | :--- | :--- |
 | **Frontend** (`./frontend`) | React 19, TypeScript, Vite 6, Tailwind CSS v4, Framer Motion, Lucide React | Trang bán hàng (`http://localhost:9999/`) & Trang Quản trị (`http://localhost:9999/admin`) |
 | **Typography & UI** | Cặp font tiếng Việt chuẩn **Lora** (tiêu đề) + **Be Vietnam Pro** (nội dung, `tabular-nums`), bảng màu giấy dó `#F7F5F0`, xanh lá chuối `#283E30`, đỏ son `#B83B2B` | Giao diện chuẩn Editorial ẩm thực, hiển thị khít không vỡ từ `320px` (điện thoại nhỏ) tới `1440px+` |
-| **Backend** (`./backend`) | NestJS 12 (ESM), TypeORM, `mssql`, `helmet`, `cookie-parser`, `@nestjs/throttler`, `bcryptjs`, `class-validator` | REST API trên `http://localhost:9998/api`, xác thực bảo mật, upload ảnh & lưu trữ dữ liệu |
-| **Cơ sở dữ liệu (Dual-Mode)** | **SQL Server** (`localhost:1433`, DB `OmniShopSpecialty`) + chế độ dự phòng tự động **`backend/data/local-store.json`** | Tự khởi tạo 6 bảng & dữ liệu mẫu trên SQL Server; nếu chưa cấu hình mật khẩu SQL Server, tự chuyển sang lưu JSON cục bộ có hỗ trợ transaction nguyên tử để hệ thống luôn chạy 100% |
+| **Backend** (`./backend`) | NestJS 12 (ESM), TypeORM, `better-sqlite3`, `helmet`, `cookie-parser`, `@nestjs/throttler`, `bcryptjs`, `class-validator` | REST API trên `http://localhost:9998/api`, xác thực bảo mật, upload ảnh & lưu trữ dữ liệu |
+| **Cơ sở dữ liệu** | **SQLite** (`better-sqlite3`, lưu tại `backend/data/omnishop.sqlite` ở chế độ WAL) + hỗ trợ tùy chọn SQL Server / JSON Fallback | Tự khởi tạo 6 bảng & dữ liệu mẫu ngay lần chạy đầu tiên mà không cần cài đặt thêm dịch vụ database riêng trên VPS |
 
 ---
 
@@ -167,15 +167,11 @@ OmniShop/
 1. Tạo file `backend/.env` từ `backend/.env.example`:
    ```env
    PORT=9998
-   DB_HOST=localhost
-   DB_PORT=1433
-   DB_USERNAME=sa
-   DB_PASSWORD=MatKhau_SQL_Server_Cua_Ban
-   DB_NAME=OmniShopSpecialty
-   DB_ENCRYPT=false
-   DB_TRUST_SERVER_CERT=true
+   DB_TYPE=sqlite
+   DB_PATH=./data/omnishop.sqlite
    DB_SYNCHRONIZE=true
    CORS_ORIGIN=http://localhost:9999
+   COOKIE_SECURE=false
 
    ADMIN_USERNAME=admin
    ADMIN_PASSWORD=Admin@123456
@@ -214,7 +210,36 @@ npm run dev
 
 ---
 
-## 8. Kiểm thử & Đóng gói Production
+## 8. Đóng gói & Chạy bằng Docker trên VPS (`docker compose`)
+
+Dự án đã được tối ưu sẵn cho VPS với cơ sở dữ liệu **SQLite (`omnishop.sqlite`)** lưu trong Docker volume (tổng RAM chỉ ~150MB, không cần cài thêm SQL Server):
+
+1. Cài Docker & Docker Compose trên VPS, sau đó clone/copy thư mục `OmniShop/` lên VPS.
+2. Chạy toàn bộ hệ thống (muốn chạy cổng `80` chuẩn web trên VPS chỉ cần đặt `FRONTEND_PORT=80`):
+   ```bash
+   FRONTEND_PORT=80 docker compose up -d --build
+   ```
+   *(Hoặc chạy mặc định ở cổng `9999`)*:
+   ```bash
+   docker compose up -d --build
+   ```
+3. Truy cập:
+   - **Trang bán hàng**: `http://<IP_VPS>:80/` *(hoặc `:9999/`)*
+   - **Trang Quản trị**: `http://<IP_VPS>:80/admin` *(mặc định `admin` / `Admin@123456`)*
+   - **Backend API**: `http://<IP_VPS>:9998/api`
+
+*(Dữ liệu SQLite `omnishop.sqlite` và ảnh tải lên được lưu bền vững trong 2 Docker volume `omnishop_sqlite_data` và `omnishop_uploads` — cập nhật code/build lại không mất dữ liệu).*
+
+### Lệnh quản lý nhanh trên VPS
+```bash
+docker compose ps        # Xem trạng thái các container
+docker compose logs -f   # Xem log chạy thực tế
+docker compose down      # Dừng và gỡ container (giữ nguyên dữ liệu volume)
+```
+
+---
+
+## 9. Kiểm thử & Đóng gói Production
 
 ### Backend (`./backend`)
 ```bash

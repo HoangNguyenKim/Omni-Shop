@@ -3,6 +3,7 @@ import { Menu, ShoppingBag, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useCart } from '../context/CartContext';
 import { useSiteSettings } from '../context/SiteSettingsContext';
+import { TetHeaderDecorSvg } from './Tet2027Theme';
 
 export const KWEB_SECTIONS = [
   { id: 'signature', label: 'Món nổi bật' },
@@ -63,28 +64,44 @@ export function Header() {
   };
 
   const hasCustomLogo = settings.logoUrl.trim().length > 0 && !logoLoadFailed;
+  const isTet = settings.tetThemeEnabled;
 
   return (
-    <header className="sticky top-0 z-40 bg-[#F7F5F0] border-b border-[#222423]/10">
-      <div className="wrap h-[70px] md:h-[78px] flex items-center justify-between gap-2 sm:gap-4">
-        {/* Logo tuỳ chỉnh hoặc hình minh họa nét mảnh + Tên tiệm chuẩn phong cách KWEB */}
+    <header
+      className={`sticky top-0 z-40 relative overflow-x-clip ${
+        isTet
+          ? 'bg-gradient-to-r from-[#7B1111] via-[#9E1B1B] to-[#7B1111] border-b-2 border-[#E5B84B]/70 shadow-sm'
+          : 'bg-[#F7F5F0] border-b border-[#222423]/10'
+      }`}
+    >
+      {isTet && <TetHeaderDecorSvg />}
+      <div className="relative z-10 wrap h-[70px] md:h-[78px] flex items-center justify-between gap-2 sm:gap-4">
+        {/* Logo tuỳ chỉnh hoặc hình minh họa nét mảnh + Tên tiệm */}
         <a
           href="#top"
           onClick={(e) => handleSmoothNav(e, '#top')}
-          className="inline-flex items-center gap-2 sm:gap-3 min-w-0 text-[#222423] no-underline group"
+          className={`inline-flex items-center gap-2 sm:gap-3 min-w-0 no-underline group ${
+            isTet ? 'text-[#FFF9EC]' : 'text-[#222423]'
+          }`}
         >
           {hasCustomLogo ? (
             <img
               src={settings.logoUrl}
               alt={settings.brandName}
               onError={() => setLogoLoadFailed(true)}
-              className="w-9 h-9 md:w-10 md:h-10 rounded-[3px] object-contain shrink-0"
+              className={`w-9 h-9 md:w-10 md:h-10 object-contain shrink-0 ${
+                isTet
+                  ? 'rounded-full bg-[#FFF9EC] p-0.5 ring-2 ring-[#F4CE6A]/85 shadow-xs'
+                  : 'rounded-[3px]'
+              }`}
             />
           ) : (
             <svg
               aria-hidden="true"
               viewBox="0 0 48 40"
-              className="w-8 h-7 min-[360px]:w-9 min-[360px]:h-8 sm:w-11 sm:h-9 text-[#283E30] shrink-0 transition-transform duration-200 group-hover:scale-105"
+              className={`w-8 h-7 min-[360px]:w-9 min-[360px]:h-8 sm:w-11 sm:h-9 shrink-0 transition-transform duration-200 group-hover:scale-105 ${
+                isTet ? 'text-[#F4CE6A]' : 'text-[#283E30]'
+              }`}
               fill="none"
             >
               {/* Hình đòn giò gói lá chuối buộc lạt truyền thống nét vẽ tay */}
@@ -95,7 +112,7 @@ export function Header() {
                 ry="10"
                 stroke="currentColor"
                 strokeWidth="1.8"
-                fill="#EFECE4"
+                fill={isTet ? '#7B1111' : '#EFECE4'}
               />
               <path
                 d="M14 14.8C13 20 13 28 14 33.2M22 14C21.5 20 21.5 28 22 34M30 14.8C31 20 31 28 30 33.2"
@@ -109,23 +126,31 @@ export function Header() {
                 strokeWidth="1.6"
                 strokeLinecap="round"
               />
-              <circle cx="10" cy="24" r="2.2" fill="#B83B2B" />
+              <circle cx="10" cy="24" r="2.2" fill="#F4CE6A" />
             </svg>
           )}
 
           <div className="min-w-0 leading-tight">
-            <span className="block font-serif text-[15.5px] min-[360px]:text-[17px] sm:text-[19px] md:text-[21px] font-semibold tracking-[-0.02em] text-[#222423] truncate">
+            <span
+              className={`block font-serif text-[15.5px] min-[360px]:text-[17px] sm:text-[19px] md:text-[21px] font-semibold tracking-[-0.02em] truncate ${
+                isTet ? 'text-[#FFF9EC]' : 'text-[#222423]'
+              }`}
+            >
               {settings.brandName}
             </span>
             {settings.brandSubtitle.trim() !== '' && (
-              <span className="hidden min-[400px]:block text-[9.5px] sm:text-[10.5px] uppercase tracking-[0.09em] sm:tracking-[0.14em] text-[#6E716D] font-medium mt-0.5 truncate max-w-[170px] sm:max-w-[260px] md:max-w-[320px]">
+              <span
+                className={`hidden min-[400px]:block text-[9.5px] sm:text-[10.5px] uppercase tracking-[0.09em] sm:tracking-[0.14em] font-medium mt-0.5 truncate max-w-[170px] sm:max-w-[260px] md:max-w-[320px] ${
+                  isTet ? 'text-[#F4CE6A]' : 'text-[#6E716D]'
+                }`}
+              >
                 {settings.brandSubtitle}
               </span>
             )}
           </div>
         </a>
 
-        {/* Thanh điều hướng một dòng chuẩn KWEB */}
+        {/* Thanh điều hướng một dòng */}
         <nav
           aria-label="Điều hướng chính"
           className="hidden lg:flex items-center gap-4 xl:gap-7"
@@ -138,9 +163,13 @@ export function Header() {
                 href={`#${item.id}`}
                 onClick={(e) => handleSmoothNav(e, `#${item.id}`)}
                 className={`text-[13.5px] xl:text-[14.5px] font-medium whitespace-nowrap no-underline transition-colors ${
-                  isActive
-                    ? 'text-[#283E30] font-semibold'
-                    : 'text-[#222423]/80 hover:text-[#283E30]'
+                  isTet
+                    ? isActive
+                      ? 'text-[#F4CE6A] font-semibold underline decoration-[#F4CE6A] underline-offset-4'
+                      : 'text-[#FFF6DF]/92 hover:text-[#F4CE6A]'
+                    : isActive
+                      ? 'text-[#283E30] font-semibold'
+                      : 'text-[#222423]/80 hover:text-[#283E30]'
                 }`}
               >
                 {item.label}
@@ -149,7 +178,7 @@ export function Header() {
           })}
         </nav>
 
-        {/* Nút CTA chữ nhật xanh lá chuối đậm bên phải (Giỏ hàng / Đặt món) */}
+        {/* Nút CTA bên phải (Giỏ hàng / Đặt món) */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <motion.button
             ref={cartButtonRef}
@@ -164,16 +193,27 @@ export function Header() {
             }
             transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
             aria-label={`Mở giỏ đặt món, hiện có ${totalQuantity} món`}
-            className="btn-step inline-flex items-center gap-1.5 sm:gap-2.5 h-11 px-2.5 min-[380px]:px-3.5 md:px-5 rounded-[2px] bg-[#283E30] hover:bg-[#1E3024] text-[#FAF7F2] text-[13.5px] sm:text-[14px] font-medium whitespace-nowrap cursor-pointer border-0"
+            className={`btn-step inline-flex items-center gap-1.5 sm:gap-2.5 h-11 px-2.5 min-[380px]:px-3.5 md:px-5 rounded-[3px] text-[13.5px] sm:text-[14px] font-semibold whitespace-nowrap cursor-pointer ${
+              isTet
+                ? 'bg-[#F4CE6A] hover:bg-[#FFE08A] text-[#7B1111] border border-[#FFF4D2]/70 shadow-xs'
+                : 'bg-[#283E30] hover:bg-[#1E3024] text-[#FAF7F2] border-0 font-medium'
+            }`}
           >
-            <ShoppingBag className="w-4 h-4 text-[#FAF7F2] shrink-0" strokeWidth={1.9} />
+            <ShoppingBag
+              className={`w-4 h-4 shrink-0 ${
+                isTet ? 'text-[#7B1111]' : 'text-[#FAF7F2]'
+              }`}
+              strokeWidth={2}
+            />
             <span className="hidden min-[420px]:inline">Giỏ đặt món</span>
             <span className="min-[420px]:hidden">Giỏ</span>
             <span
-              className={`price-num inline-flex items-center justify-center min-w-[21px] h-[21px] px-1.5 rounded-full text-[12px] font-semibold ${
-                totalQuantity > 0
-                  ? 'bg-[#B83B2B] text-[#FFFFFF]'
-                  : 'bg-[#FFFFFF]/18 text-[#FAF7F2]'
+              className={`price-num inline-flex items-center justify-center min-w-[21px] h-[21px] px-1.5 rounded-full text-[12px] font-bold ${
+                isTet
+                  ? 'bg-[#9E1B1B] text-[#FFF9EC]'
+                  : totalQuantity > 0
+                    ? 'bg-[#B83B2B] text-[#FFFFFF]'
+                    : 'bg-[#FFFFFF]/18 text-[#FAF7F2]'
               }`}
             >
               {totalQuantity}
@@ -186,7 +226,11 @@ export function Header() {
             aria-expanded={mobileMenuOpen}
             aria-controls="mobile-nav-sheet"
             aria-label={mobileMenuOpen ? 'Đóng menu' : 'Mở menu điều hướng'}
-            className="lg:hidden inline-flex items-center justify-center w-11 h-11 shrink-0 rounded-[2px] border border-[#222423]/18 bg-[#FFFFFF] text-[#222423] cursor-pointer"
+            className={`lg:hidden inline-flex items-center justify-center w-11 h-11 shrink-0 rounded-[3px] border cursor-pointer ${
+              isTet
+                ? 'border-[#F4CE6A]/65 bg-[#5E0B0B]/70 text-[#FFF9EC]'
+                : 'border-[#222423]/18 bg-[#FFFFFF] text-[#222423]'
+            }`}
           >
             {mobileMenuOpen ? (
               <X className="w-5 h-5" strokeWidth={1.9} />

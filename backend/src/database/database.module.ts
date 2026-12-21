@@ -7,10 +7,12 @@ import {
   OnApplicationShutdown,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { mkdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { DataSource, EntityManager } from 'typeorm';
 import { Admin } from '../admin/entities/admin.entity.js';
 import { Category } from '../categories/entities/category.entity.js';
-import { LOCAL_STORE_PATH } from '../common/paths.js';
+import { LOCAL_STORE_PATH, SQLITE_DB_PATH } from '../common/paths.js';
 import { OrderItem } from '../orders/entities/order-item.entity.js';
 import { Order } from '../orders/entities/order.entity.js';
 import { Product } from '../products/entities/product.entity.js';
@@ -44,6 +46,39 @@ export class DatabaseModule implements OnApplicationShutdown {
               return localDs as unknown as DataSource;
             }
 
+            const dbType = config
+              .get<string>('DB_TYPE', 'sqlite')
+              .trim()
+              .toLowerCase();
+            const synchronize =
+              config.get<string>('DB_SYNCHRONIZE', 'true') === 'true';
+            const entities = [
+              Category,
+              Product,
+              Order,
+              OrderItem,
+              Admin,
+              SiteSetting,
+            ];
+
+            if (dbType === 'sqlite' || dbType === 'better-sqlite3') {
+              const sqlitePath =
+                config.get<string>('DB_PATH', '').trim() || SQLITE_DB_PATH;
+              await mkdir(dirname(sqlitePath), { recursive: true });
+              const sqliteDs = new DataSource({
+                type: 'better-sqlite3',
+                database: sqlitePath,
+                entities,
+                synchronize,
+                enableWAL: true,
+              });
+              await sqliteDs.initialize();
+              logger.log(
+                `Đã kết nối thành công TypeORM -> SQLite (${sqlitePath}).`,
+              );
+              return sqliteDs;
+            }
+
             const sqlDs = new DataSource({
               type: 'mssql',
               host: config.get<string>('DB_HOST', 'localhost'),
@@ -51,16 +86,8 @@ export class DatabaseModule implements OnApplicationShutdown {
               username: config.get<string>('DB_USERNAME', 'sa'),
               password: config.get<string>('DB_PASSWORD', ''),
               database: config.get<string>('DB_NAME', 'OmniShopSpecialty'),
-              entities: [
-                Category,
-                Product,
-                Order,
-                OrderItem,
-                Admin,
-                SiteSetting,
-              ],
-              synchronize:
-                config.get<string>('DB_SYNCHRONIZE', 'true') === 'true',
+              entities,
+              synchronize,
               options: {
                 encrypt: config.get<string>('DB_ENCRYPT', 'false') === 'true',
                 trustServerCertificate:

@@ -74,6 +74,11 @@ export class CreateProductDto {
   imageUrl: string;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  detailImageUrl?: string | null;
+
+  @IsOptional()
   @IsBoolean()
   isAvailable?: boolean;
 
@@ -155,6 +160,11 @@ export class UpdateProductDto {
   @IsString()
   @MaxLength(500)
   imageUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  detailImageUrl?: string | null;
 
   @IsOptional()
   @IsBoolean()

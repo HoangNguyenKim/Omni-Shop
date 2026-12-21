@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { HealthController } from './health.controller.js';
 
 describe('HealthController', () => {
-  it('runs SQL Server health check via TypeOrmHealthIndicator', async () => {
+  it('runs database health check via TypeOrmHealthIndicator', async () => {
     const mockDb = {
-      pingCheck: vi.fn().mockResolvedValue({ sqlserver: { status: 'up' } }),
+      pingCheck: vi.fn().mockResolvedValue({ database: { status: 'up' } }),
     };
     const mockHealth = {
       check: vi.fn(async (indicators: Array<() => Promise<unknown>>) => {
@@ -19,6 +19,6 @@ describe('HealthController', () => {
     );
     const res = await controller.check();
     expect(res.status).toBe('ok');
-    expect(mockDb.pingCheck).toHaveBeenCalledWith('sqlserver');
+    expect(mockDb.pingCheck).toHaveBeenCalledWith('database');
   });
 });

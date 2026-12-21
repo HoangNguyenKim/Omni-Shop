@@ -2,7 +2,6 @@ import { motion } from 'framer-motion';
 import { Check, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useCart } from '../context/CartContext';
-import { RIBBON_LABELS } from '../data/fallbackCatalog';
 import type { Product } from '../types/shop';
 import { formatVND } from '../utils/format';
 
@@ -29,9 +28,7 @@ function SignatureItemCard({
     items.find((entry) => entry.product.id === product.id)?.quantity ?? 0;
 
   const isOutOfStock = !product.isAvailable;
-  const badgeLabel = isOutOfStock
-    ? 'Tạm hết mẻ'
-    : product.badgeText?.trim() || RIBBON_LABELS[product.slug] || 'Mẻ mới';
+  const badgeLabel = isOutOfStock ? 'Tạm hết mẻ' : product.badgeText?.trim() || '';
 
   const handleAdd = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
@@ -70,15 +67,17 @@ function SignatureItemCard({
             }`}
           />
 
-          <span
-            className={`absolute top-3 left-3 -rotate-3 px-2.5 py-1 text-[11.5px] font-semibold tracking-tight shadow-xs ${
-              isOutOfStock
-                ? 'bg-[#3A3D3B] border border-[#3A3D3B] text-[#FAF9F5]'
-                : 'bg-[#FFFFFF] border border-[#222423] text-[#222423]'
-            }`}
-          >
-            {badgeLabel}
-          </span>
+          {badgeLabel && (
+            <span
+              className={`absolute top-3 left-3 -rotate-3 px-2.5 py-1 text-[11.5px] font-semibold tracking-tight shadow-xs ${
+                isOutOfStock
+                  ? 'bg-[#3A3D3B] border border-[#3A3D3B] text-[#FAF9F5]'
+                  : 'bg-[#FFFFFF] border border-[#222423] text-[#222423]'
+              }`}
+            >
+              {badgeLabel}
+            </span>
+          )}
         </button>
 
         <div className="px-4 pt-4 pb-3 sm:px-6 sm:pt-6 sm:pb-4">

@@ -23,6 +23,7 @@ export interface Product {
   weightOrUnit: string;
   price: number;
   imageUrl: string;
+  detailImageUrl?: string | null;
   isAvailable: boolean;
   isFeatured: boolean;
   createdAt?: string;
@@ -85,6 +86,18 @@ export interface StatItemConfig {
   caption: string;
 }
 
+export interface FaqItemConfig {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+export interface TetWishConfig {
+  tag: string;
+  title: string;
+  body: string;
+}
+
 export interface SiteSettings {
   brandName: string;
   brandSubtitle: string;
@@ -104,4 +117,39 @@ export interface SiteSettings {
   aboutLead2: string;
   aboutBullets: string[];
   aboutImageUrl: string;
+  menuTitle: string;
+  menuDescription: string;
+  menuFooterNote: string;
+  menuFooterHighlight: string;
+  faqEnabled: boolean;
+  faqEyebrow: string;
+  faqTitle: string;
+  faqDescription: string;
+  faqItems: FaqItemConfig[];
+  preOrderEnabled: boolean;
+  preOrderBgImage: string;
+  preOrderEyebrow: string;
+  preOrderTitleLine1: string;
+  preOrderTitleLine2: string;
+  preOrderSubtitle: string;
+  preOrderDescription: string;
+  preOrderBullets: string[];
+  preOrderSteps: string[];
+  preOrderFormTitle: string;
+  preOrderFormSubtitle: string;
+  preOrderTypes: string[];
+  preOrderSubmitLabel: string;
+  orderMessageTemplate: string;
+  preOrderMessageTemplate: string;
+  visitEnabled: boolean;
+  visitEyebrow: string;
+  visitTitle: string;
+  visitDeliveryNote: string;
+  visitMapUrl: string;
+  visitImageUrl: string;
+  visitCardEyebrow: string;
+  visitCtaLabel: string;
+  tetThemeEnabled: boolean;
+  tetTopBannerText: string;
+  tetWishes: TetWishConfig[];
 }

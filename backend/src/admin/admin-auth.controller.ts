@@ -27,11 +27,17 @@ import {
   extractCookieValue,
 } from './token.util.js';
 
+function isSecureCookieEnabled(): boolean {
+  if (process.env.COOKIE_SECURE === 'true') return true;
+  if (process.env.COOKIE_SECURE === 'false') return false;
+  return process.env.NODE_ENV === 'production';
+}
+
 function buildAdminCookieOptions(): CookieOptions {
   return {
     httpOnly: true,
     sameSite: 'strict',
-    secure: process.env.NODE_ENV === 'production',
+    secure: isSecureCookieEnabled(),
     maxAge: ADMIN_TOKEN_TTL_MS,
     path: '/',
   };
@@ -59,7 +65,7 @@ export class AdminAuthController {
     res.clearCookie(ADMIN_COOKIE_NAME, {
       httpOnly: true,
       sameSite: 'strict',
-      secure: process.env.NODE_ENV === 'production',
+      secure: isSecureCookieEnabled(),
       path: '/',
     });
     return { success: true };

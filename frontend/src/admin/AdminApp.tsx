@@ -2,23 +2,26 @@ import {
   AlertCircle,
   CheckCircle2,
   ExternalLink,
+  FileText,
   Image,
   LogOut,
   ShieldCheck,
+  Sparkles,
   Store,
   UtensilsCrossed,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { useSiteSettings } from '../context/SiteSettingsContext';
-import { adminGetMe, adminLogout } from '../services/api';
+import { adminGetMe, adminLogout, adminSaveSettings } from '../services/api';
 import { AdminLogin } from './AdminLogin';
 import { BannersAndStoryTab } from './BannersAndStoryTab';
 import { BrandAndContactTab } from './BrandAndContactTab';
+import { ContentAndTemplatesTab } from './ContentAndTemplatesTab';
 import { ProductsAndStockTab } from './ProductsAndStockTab';
 import { SecurityTab } from './SecurityTab';
 
-type AdminTabId = 'catalog' | 'brand' | 'banners' | 'security';
+type AdminTabId = 'catalog' | 'brand' | 'banners' | 'content' | 'security';
 
 interface ToastState {
   id: number;
@@ -59,6 +62,13 @@ const ADMIN_TABS: Array<{
     icon: Image,
   },
   {
+    id: 'content',
+    label: 'Nội dung & Mẫu đơn',
+    mobileLabel: 'Nội dung & Mẫu đơn',
+    subtitle: 'FAQ, Đặt cỗ, Tết 2027 & mẫu đơn',
+    icon: FileText,
+  },
+  {
     id: 'security',
     label: 'Tài khoản & Mật khẩu',
     mobileLabel: 'Mật khẩu',
@@ -68,11 +78,13 @@ const ADMIN_TABS: Array<{
 ];
 
 export function AdminApp({ onNavigateHome }: AdminAppProps) {
-  const { settings, fromFallback, refreshSettings } = useSiteSettings();
+  const { settings, fromFallback, refreshSettings, updateLocalSettings } =
+    useSiteSettings();
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
   const [username, setUsername] = useState('admin');
   const [offlineDemo, setOfflineDemo] = useState(false);
+  const [togglingTheme, setTogglingTheme] = useState(false);
 
   const [activeTab, setActiveTab] = useState<AdminTabId>('catalog');
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -137,6 +149,33 @@ export function AdminApp({ onNavigateHome }: AdminAppProps) {
     } finally {
       setAuthenticated(false);
       setActiveTab('catalog');
+    }
+  };
+
+  const handleQuickToggleTetTheme = async () => {
+    if (togglingTheme) return;
+    const nextEnabled = !settings.tetThemeEnabled;
+    setTogglingTheme(true);
+    try {
+      const saved = await adminSaveSettings({
+        ...settings,
+        tetThemeEnabled: nextEnabled,
+      });
+      updateLocalSettings(saved);
+      showToast(
+        nextEnabled
+          ? 'Đã bật Giao diện Tết 2027 (hiện tại) trên trang khách.'
+          : 'Đã chuyển về Giao diện thường (cũ) trên trang khách.',
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : 'Không thể đổi giao diện lúc này. Vui lòng thử lại.',
+        'error',
+      );
+    } finally {
+      setTogglingTheme(false);
     }
   };
 
@@ -356,6 +395,21 @@ export function AdminApp({ onNavigateHome }: AdminAppProps) {
           </div>
 
           <div className="shrink-0 flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={togglingTheme}
+              onClick={() => void handleQuickToggleTetTheme()}
+              title="Bấm để chuyển nhanh giữa Giao diện Tết 2027 và Giao diện thường (cũ)"
+              className={`h-8 px-2.5 rounded-[6px] text-[11.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap border cursor-pointer transition-colors disabled:opacity-60 ${
+                settings.tetThemeEnabled
+                  ? 'bg-[#9E1B1B] border-[#E5B84B]/80 text-[#FFF6DF]'
+                  : 'bg-[#283E30] border-[#FFFFFF]/20 text-[#FAF7F2]'
+              }`}
+            >
+              <Sparkles className="w-3 h-3 shrink-0" />
+              <span>{settings.tetThemeEnabled ? 'Tết 2027' : 'Bản cũ'}</span>
+            </button>
+
             <a
               href="/"
               onClick={handleStorefrontLinkClick}
@@ -416,6 +470,27 @@ export function AdminApp({ onNavigateHome }: AdminAppProps) {
           </div>
 
           <div className="shrink-0 flex items-center gap-2.5">
+            <button
+              type="button"
+              disabled={togglingTheme}
+              onClick={() => void handleQuickToggleTetTheme()}
+              title="Bấm để chuyển nhanh giữa Giao diện Tết 2027 (hiện tại) và Giao diện thường (cũ)"
+              className={`btn-step h-9 px-3.5 rounded-[8px] text-[12.5px] font-semibold inline-flex items-center gap-1.5 border cursor-pointer transition-colors disabled:opacity-60 ${
+                settings.tetThemeEnabled
+                  ? 'bg-[#9E1B1B] hover:bg-[#7F1212] border-[#E5B84B] text-[#FFF6DF]'
+                  : 'bg-[#FAF9F6] hover:bg-[#EFECE4] border-[#222423]/18 text-[#222423]'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {togglingTheme
+                  ? 'Đang đổi...'
+                  : settings.tetThemeEnabled
+                    ? 'Giao diện: Tết 2027'
+                    : 'Giao diện: Bản cũ'}
+              </span>
+            </button>
+
             <span
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-medium ${
                 isOfflineMode
@@ -456,6 +531,9 @@ export function AdminApp({ onNavigateHome }: AdminAppProps) {
           {activeTab === 'catalog' && <ProductsAndStockTab showToast={showToast} />}
           {activeTab === 'brand' && <BrandAndContactTab showToast={showToast} />}
           {activeTab === 'banners' && <BannersAndStoryTab showToast={showToast} />}
+          {activeTab === 'content' && (
+            <ContentAndTemplatesTab showToast={showToast} />
+          )}
           {activeTab === 'security' && (
             <SecurityTab
               username={username}

@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { buildFacebookMessengerUrl } from '../admin/adminUtils';
 import {
   FALLBACK_SITE_SETTINGS,
   normalizeSiteSettings,
@@ -38,20 +39,7 @@ export function getDynamicContactUrl(
     return `https://zalo.me/${cleanPhone}`;
   }
 
-  const rawFb = (settings.fbPageId || '').trim();
-  if (/^https?:\/\/m\.me\//i.test(rawFb)) {
-    return rawFb;
-  }
-  if (/^https?:\/\//i.test(rawFb)) {
-    try {
-      const url = new URL(rawFb);
-      const slug = url.pathname.replace(/^\/+|\/+$/g, '').split('/')[0];
-      if (slug) return `https://m.me/${slug}`;
-    } catch {
-      // ignore invalid URL
-    }
-  }
-  return `https://m.me/${rawFb.replace(/^@/, '')}`;
+  return buildFacebookMessengerUrl(settings.fbPageId || '');
 }
 
 export function SiteSettingsProvider({ children }: { children: ReactNode }) {

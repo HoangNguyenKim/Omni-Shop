@@ -3,8 +3,10 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsNotEmpty,
   IsNumber,
+  IsOptional,
   IsString,
   Max,
   MaxLength,
@@ -59,6 +61,37 @@ export class StatItemDto {
   @IsString()
   @MaxLength(150)
   caption: string;
+}
+
+export class FaqItemDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  id: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Nội dung câu hỏi không được để trống.' })
+  @MaxLength(400)
+  question: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Nội dung câu trả lời không được để trống.' })
+  @MaxLength(2000)
+  answer: string;
+}
+
+export class TetWishDto {
+  @IsString()
+  @MaxLength(80)
+  tag: string;
+
+  @IsString()
+  @MaxLength(200)
+  title: string;
+
+  @IsString()
+  @MaxLength(600)
+  body: string;
 }
 
 export class UpdateSiteSettingsDto {
@@ -142,4 +175,185 @@ export class UpdateSiteSettingsDto {
   @IsString()
   @MaxLength(1000)
   aboutImageUrl: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  menuTitle?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(600)
+  menuDescription?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  menuFooterNote?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  menuFooterHighlight?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  faqEnabled?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  faqEyebrow?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  faqTitle?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(600)
+  faqDescription?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => FaqItemDto)
+  faqItems?: FaqItemDto[];
+
+  @IsOptional()
+  @IsBoolean()
+  preOrderEnabled?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  preOrderBgImage?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  preOrderEyebrow?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  preOrderTitleLine1?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  preOrderTitleLine2?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  preOrderSubtitle?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1500)
+  preOrderDescription?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @MaxLength(300, { each: true })
+  preOrderBullets?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(6)
+  @IsString({ each: true })
+  @MaxLength(120, { each: true })
+  preOrderSteps?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  preOrderFormTitle?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  preOrderFormSubtitle?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(15)
+  @IsString({ each: true })
+  @MaxLength(200, { each: true })
+  preOrderTypes?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  preOrderSubmitLabel?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(4000)
+  orderMessageTemplate?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(4000)
+  preOrderMessageTemplate?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  visitEnabled?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  visitEyebrow?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  visitTitle?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  visitDeliveryNote?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  visitMapUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  visitImageUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  visitCardEyebrow?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  visitCtaLabel?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  tetThemeEnabled?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  tetTopBannerText?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(6)
+  @ValidateNested({ each: true })
+  @Type(() => TetWishDto)
+  tetWishes?: TetWishDto[];
 }

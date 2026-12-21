@@ -304,6 +304,7 @@ export function CartDrawer({ onOrderCompleted }: CartDrawerProps) {
       const clipboardText = buildOrderClipboardText(
         createdOrder,
         settings.brandName,
+        settings.orderMessageTemplate,
       );
       const copiedAutomatically = await copyTextSafe(clipboardText);
 

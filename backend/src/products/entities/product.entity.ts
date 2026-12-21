@@ -30,7 +30,7 @@ export class Product {
   @Column({ type: 'varchar', length: 200, unique: true })
   slug: string;
 
-  @Column({ type: 'nvarchar', length: 'MAX' })
+  @Column({ type: 'text' })
   description: string;
 
   @Column({ type: 'nvarchar', length: 500, nullable: true })
@@ -59,15 +59,18 @@ export class Product {
   @Column({ type: 'nvarchar', length: 500 })
   imageUrl: string;
 
+  @Column({ type: 'nvarchar', length: 500, nullable: true })
+  detailImageUrl: string | null;
+
   @Column({ type: 'nvarchar', length: 60, nullable: true })
   badgeText: string | null;
 
-  @Column({ type: 'bit', default: true })
+  @Column({ type: 'boolean', default: true })
   isAvailable: boolean;
 
-  @Column({ type: 'bit', default: false })
+  @Column({ type: 'boolean', default: false })
   isFeatured: boolean;
 
-  @CreateDateColumn({ type: 'datetime2' })
+  @CreateDateColumn()
   createdAt: Date;
 }

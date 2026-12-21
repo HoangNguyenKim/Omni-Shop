@@ -13,9 +13,9 @@ export class SiteSetting {
   @Column({ type: 'varchar', length: 100, unique: true })
   settingKey: string;
 
-  @Column({ type: 'nvarchar', length: 'MAX' })
+  @Column({ type: 'text' })
   valueJson: string;
 
-  @UpdateDateColumn({ type: 'datetime2' })
+  @UpdateDateColumn()
   updatedAt: Date;
 }
