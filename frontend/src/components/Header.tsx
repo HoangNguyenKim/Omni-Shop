@@ -7,9 +7,7 @@ import { TetHeaderDecorSvg } from './Tet2027Theme';
 
 export const KWEB_SECTIONS = [
   { id: 'signature', label: 'Món nổi bật' },
-  { id: 'bake-time', label: 'Giờ ra lò' },
   { id: 'thuc-don', label: 'Thực đơn' },
-  { id: 'faq', label: 'Bảo quản & FAQ' },
   { id: 'pre-order', label: 'Đặt cỗ · Biếu' },
   { id: 'visit', label: 'Đường đến' },
 ] as const;

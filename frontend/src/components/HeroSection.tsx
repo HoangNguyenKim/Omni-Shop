@@ -117,11 +117,11 @@ export function HeroSection() {
             </a>
 
             <a
-              href="#bake-time"
-              onClick={(e) => handleScrollTo(e, '#bake-time')}
+              href="#thuc-don"
+              onClick={(e) => handleScrollTo(e, '#thuc-don')}
               className="btn-step w-full min-[420px]:w-auto inline-flex items-center justify-center h-12 px-5 sm:px-7 rounded-[2px] bg-[#181B19]/75 hover:bg-[#181B19] border border-[#FFFFFF]/80 text-[#FFFFFF] text-[15px] font-medium no-underline"
             >
-              Xem giờ ra lò
+              Xem thực đơn
             </a>
           </div>
         </div>

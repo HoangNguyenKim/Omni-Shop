@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AdminApp } from './admin/AdminApp';
-import { BakeScheduleSection } from './components/BakeScheduleSection';
 import {
   CartDrawer,
   type CompletedOrderModalData,
 } from './components/CartDrawer';
 import { CartFlyLayer } from './components/CartFlyLayer';
-import { CookingAndFaqSection } from './components/CookingAndFaqSection';
 import { FloatingSectionDotsAndDock } from './components/FloatingSectionDotsAndDock';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
@@ -15,7 +13,6 @@ import { PreOrderAndVisitFooter } from './components/PreOrderAndVisitFooter';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { ProductShowcase } from './components/ProductShowcase';
 import { SignatureShowcase } from './components/SignatureShowcase';
-import { StatStripAndStory } from './components/StatStripAndStory';
 import {
   Tet2027CountdownStrip,
   Tet2027ShowcaseStrip,
@@ -89,7 +86,6 @@ function StorefrontView() {
         <HeroSection />
         <Tet2027CountdownStrip />
         <Tet2027ShowcaseStrip />
-        <StatStripAndStory />
         <TetSectionDivider enabled={tetEnabled} />
         <SignatureShowcase
           products={products}
@@ -97,7 +93,6 @@ function StorefrontView() {
           onSelectProduct={setSelectedProduct}
         />
         <TetSectionDivider enabled={tetEnabled} />
-        <BakeScheduleSection />
         <ProductShowcase
           categories={categories}
           products={products}
@@ -105,7 +100,6 @@ function StorefrontView() {
           onSelectProduct={setSelectedProduct}
         />
         <TetSectionDivider enabled={tetEnabled} />
-        <CookingAndFaqSection />
         <PreOrderAndVisitFooter />
       </main>
 
