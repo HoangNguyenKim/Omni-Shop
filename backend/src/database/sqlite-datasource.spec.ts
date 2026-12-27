@@ -67,5 +67,20 @@ describe('SQLite (better-sqlite3) DataSource Integration', () => {
     expect(createdOrder.orderCode).toMatch(/^DH-\d{8}-01-[A-Z0-9]{3}$/);
     expect(createdOrder.totalAmount).toBe(Number(products[0].price) * 2);
     expect(createdOrder.items).toHaveLength(1);
+
+    // Kiểm tra đặt 25 đơn đồng thời cùng mili-giây không đụng độ Transaction hay trùng mã đơn
+    const concurrentOrders = await Promise.all(
+      Array.from({ length: 25 }, (_, i) =>
+        ordersService.createOrder({
+          customerName: `Khách Cao Điểm ${i + 1}`,
+          customerPhone: '0987654321',
+          shippingAddress: '88 Láng Hạ, Hà Nội',
+          contactChannel: 'DIRECT',
+          items: [{ productId: products[0].id, quantity: 1 }],
+        }),
+      ),
+    );
+    const uniqueCodes = new Set(concurrentOrders.map((o) => o.orderCode));
+    expect(uniqueCodes.size).toBe(25);
   });
 });

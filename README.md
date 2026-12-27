@@ -14,8 +14,8 @@ Hệ thống được thiết kế theo mô hình **gọn nhẹ cho tiệm ăn t
 | :--- | :--- | :--- |
 | **Frontend** (`./frontend`) | React 19, TypeScript, Vite 6, Tailwind CSS v4, Framer Motion, Lucide React | Trang bán hàng (`http://localhost:9999/`) & Trang Quản trị (`http://localhost:9999/admin`) |
 | **Typography & UI** | Cặp font tiếng Việt chuẩn **Lora** (tiêu đề) + **Be Vietnam Pro** (nội dung, `tabular-nums`), bảng màu giấy dó `#F7F5F0`, xanh lá chuối `#283E30`, đỏ son `#B83B2B` | Giao diện chuẩn Editorial ẩm thực, hiển thị khít không vỡ từ `320px` (điện thoại nhỏ) tới `1440px+` |
-| **Backend** (`./backend`) | NestJS 12 (ESM), TypeORM, `better-sqlite3`, `helmet`, `cookie-parser`, `@nestjs/throttler`, `bcryptjs`, `class-validator` | REST API trên `http://localhost:9998/api`, xác thực bảo mật, upload ảnh & lưu trữ dữ liệu |
-| **Cơ sở dữ liệu** | **SQLite** (`better-sqlite3`, lưu tại `backend/data/omnishop.sqlite` ở chế độ WAL) + hỗ trợ tùy chọn SQL Server / JSON Fallback | Tự khởi tạo 6 bảng & dữ liệu mẫu ngay lần chạy đầu tiên mà không cần cài đặt thêm dịch vụ database riêng trên VPS |
+| **Backend** (`./backend`) | NestJS 12 (ESM), TypeORM, `pg` (PostgreSQL), `helmet`, `cookie-parser`, `@nestjs/throttler`, `bcryptjs`, `class-validator` | REST API trên `http://localhost:9998/api`, xác thực bảo mật, upload ảnh & lưu trữ dữ liệu |
+| **Cơ sở dữ liệu** | **PostgreSQL 17** (`postgres:17-alpine`, Connection Pool 20 kết nối + khóa nguyên tử `pg_advisory_xact_lock`) + hỗ trợ tùy chọn SQLite / SQL Server / JSON Fallback | Tự khởi tạo 6 bảng, tự động di chuyển dữ liệu cũ từ SQLite (nếu có) & chịu tải cao điểm hàng trăm đơn đặt đồng thời |
 
 ---
 
@@ -160,15 +160,20 @@ OmniShop/
 
 ### Yêu cầu môi trường
 - **Node.js** `>= 20.x` và **npm** `>= 10.x`.
-- *(Tùy chọn)* **SQL Server** chạy tại `localhost:1433`. Nếu máy chưa cài hoặc chưa điền đúng mật khẩu `DB_PASSWORD`, Backend tự động chuyển sang chế độ lưu trữ cục bộ `backend/data/local-store.json` để hoạt động đầy đủ ngay lập tức.
+- **PostgreSQL** `>= 15` chạy tại `localhost:5432` *(hoặc đổi `DB_TYPE=sqlite` khi chạy thử nhanh trên máy cá nhân; nếu chưa bật PostgreSQL và `DB_STRICT=false`, hệ thống tự chuyển sang kho lưu trữ dự phòng `backend/data/local-store.json`)*.
 
 ### Bước 1: Cấu hình biến môi trường
 
 1. Tạo file `backend/.env` từ `backend/.env.example`:
    ```env
    PORT=9998
-   DB_TYPE=sqlite
-   DB_PATH=./data/omnishop.sqlite
+   DB_TYPE=postgres
+   DB_HOST=localhost
+   DB_PORT=5432
+   DB_USERNAME=omnishop
+   DB_PASSWORD=omnishop_secret_2026
+   DB_NAME=omnishop
+   DB_POOL_SIZE=20
    DB_SYNCHRONIZE=true
    CORS_ORIGIN=http://localhost:9999
    COOKIE_SECURE=false
@@ -212,7 +217,7 @@ npm run dev
 
 ## 8. Đóng gói & Chạy bằng Docker trên VPS (`docker compose`)
 
-Dự án đã được tối ưu sẵn cho VPS với cơ sở dữ liệu **SQLite (`omnishop.sqlite`)** lưu trong Docker volume (tổng RAM chỉ ~150MB, không cần cài thêm SQL Server):
+Dự án đã được đóng gói chuẩn Production với **3 container** (`omnishop-postgres` dùng `postgres:17-alpine` tinh chỉnh nhẹ RAM ~100MB, `omnishop-backend` NestJS, và `omnishop-frontend` Nginx phục vụ trực tiếp ảnh tĩnh `/uploads/` + Reverse Proxy):
 
 1. Cài Docker & Docker Compose trên VPS, sau đó clone/copy thư mục `OmniShop/` lên VPS.
 2. Chạy toàn bộ hệ thống (muốn chạy cổng `80` chuẩn web trên VPS chỉ cần đặt `FRONTEND_PORT=80`):
@@ -226,9 +231,9 @@ Dự án đã được tối ưu sẵn cho VPS với cơ sở dữ liệu **SQLi
 3. Truy cập:
    - **Trang bán hàng**: `http://<IP_VPS>:80/` *(hoặc `:9999/`)*
    - **Trang Quản trị**: `http://<IP_VPS>:80/admin` *(mặc định `admin` / `Admin@123456`)*
-   - **Backend API**: `http://<IP_VPS>:9998/api`
+   - **Backend API (chỉ mở nội bộ trên VPS)**: `http://127.0.0.1:9998/api`
 
-*(Dữ liệu SQLite `omnishop.sqlite` và ảnh tải lên được lưu bền vững trong 2 Docker volume `omnishop_sqlite_data` và `omnishop_uploads` — cập nhật code/build lại không mất dữ liệu).*
+*(Dữ liệu PostgreSQL và ảnh tải lên được lưu bền vững trong Docker volume `omnishop_postgres_data` và `omnishop_uploads`. Nếu VPS trước đó từng chạy bản SQLite cũ trong volume `omnishop_sqlite_data`, lần khởi động đầu tiên sang PostgreSQL sẽ **tự động di chuyển toàn bộ món ăn, cấu hình, tài khoản admin và lịch sử đơn hàng sang PostgreSQL** mà không mất dữ liệu).*
 
 ### Lệnh quản lý nhanh trên VPS
 ```bash

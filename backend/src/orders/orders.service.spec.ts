@@ -173,4 +173,68 @@ describe('OrdersService & CreateOrderDto', () => {
       }),
     ).rejects.toThrow(BadRequestException);
   });
+
+  it('uses PostgreSQL transaction advisory lock (pg_advisory_xact_lock) when driver is postgres', async () => {
+    const mockQueryBuilder = {
+      setLock: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      getOne: vi.fn().mockResolvedValue(null),
+    };
+
+    const mockManager = {
+      find: vi.fn().mockResolvedValue([
+        {
+          id: 1,
+          name: 'Giò lụa lá chuối Ước Lễ',
+          weightOrUnit: 'Đòn 500g',
+          price: 135000,
+          isAvailable: true,
+        },
+      ]),
+      query: vi.fn().mockResolvedValue([{ pg_advisory_xact_lock: '' }]),
+      createQueryBuilder: vi.fn().mockReturnValue(mockQueryBuilder),
+      create: vi.fn((_entity: unknown, data: Record<string, unknown>) => ({
+        ...data,
+      })),
+      save: vi.fn((entity: unknown, payload: unknown) => {
+        if (entity === Order) {
+          return Promise.resolve({
+            id: 1,
+            ...(payload as Record<string, unknown>),
+            createdAt: new Date('2026-12-27T06:00:00Z'),
+          });
+        }
+        if (entity === OrderItem && Array.isArray(payload)) {
+          return Promise.resolve(
+            payload.map((item, idx) => ({ id: idx + 1, ...item })),
+          );
+        }
+        return Promise.resolve(payload);
+      }),
+    };
+
+    const mockPgDataSource = {
+      options: { type: 'postgres' },
+      transaction: vi.fn((cb: (m: typeof mockManager) => unknown) =>
+        cb(mockManager),
+      ),
+    };
+
+    const service = new OrdersService(mockPgDataSource as never);
+    const created = await service.createOrder({
+      customerName: 'Nguyễn Hoàng Nam',
+      customerPhone: '0912345678',
+      shippingAddress: '45 Trần Hưng Đạo, Hà Nội',
+      contactChannel: 'ZALO',
+      items: [{ productId: 1, quantity: 2 }],
+    });
+
+    expect(mockManager.query).toHaveBeenCalledWith(
+      'SELECT pg_advisory_xact_lock(hashtext($1))',
+      [expect.stringMatching(/^DH-\d{8}-$/)],
+    );
+    expect(mockQueryBuilder.setLock).not.toHaveBeenCalled();
+    expect(created.orderCode).toMatch(/^DH-\d{8}-01-[A-Z0-9]{3}$/);
+  });
 });

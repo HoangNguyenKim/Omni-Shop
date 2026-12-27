@@ -1,25 +1,67 @@
 services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: omnishop-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-omnishop}
+      POSTGRES_USER: ${DB_USERNAME:-omnishop}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-omnishop_secret_2026}
+      TZ: Asia/Ho_Chi_Minh
+    command:
+      [
+        "postgres",
+        "-c",
+        "shared_buffers=128MB",
+        "-c",
+        "work_mem=4MB",
+        "-c",
+        "max_connections=100",
+      ]
+    volumes:
+      - omnishop_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U $${POSTGRES_USER:-omnishop} -d $${POSTGRES_DB:-omnishop}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
     container_name: omnishop-backend
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
-      - "${BACKEND_PORT:-9998}:9998"
+      - "127.0.0.1:${BACKEND_PORT:-9998}:9998"
     environment:
       NODE_ENV: production
       PORT: 9998
-      DB_TYPE: sqlite
-      DB_PATH: /app/data/omnishop.sqlite
+      DB_TYPE: postgres
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USERNAME: ${DB_USERNAME:-omnishop}
+      DB_PASSWORD: ${DB_PASSWORD:-omnishop_secret_2026}
+      DB_NAME: ${DB_NAME:-omnishop}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-20}
       DB_SYNCHRONIZE: "true"
+      DB_STRICT: "true"
+      LEGACY_SQLITE_PATH: /app/data/omnishop.sqlite
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@123456}
       JWT_SECRET: ${JWT_SECRET:-omnishop_change_this_secret_key_2026}
     volumes:
-      - omnishop_sqlite_data:/app/data
+      - omnishop_sqlite_data:/app/data:ro
       - omnishop_uploads:/app/uploads
     healthcheck:
       test:
@@ -45,9 +87,12 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    volumes:
+      - omnishop_uploads:/usr/share/nginx/html/uploads:ro
     ports:
       - "${FRONTEND_PORT:-9999}:80"
 
 volumes:
+  omnishop_postgres_data:
   omnishop_sqlite_data:
   omnishop_uploads:

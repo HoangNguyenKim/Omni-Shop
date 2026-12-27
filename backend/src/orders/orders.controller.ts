@@ -19,7 +19,7 @@ export class OrdersController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  @Throttle({ default: { ttl: 600000, limit: 5 } })
+  @Throttle({ default: { ttl: 600000, limit: 20 } })
   create(@Body() createOrderDto: CreateOrderDto) {
     return this.ordersService.createOrder(createOrderDto);
   }

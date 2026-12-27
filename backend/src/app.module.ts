@@ -22,7 +22,7 @@ import { SettingsModule } from './settings/settings.module.js';
     ThrottlerModule.forRoot([
       {
         ttl: 60000,
-        limit: 60,
+        limit: 180,
       },
     ]),
     DatabaseModule.forRoot(),

@@ -29,7 +29,7 @@ export class OrderItem {
   @JoinColumn({ name: 'productId' })
   product: Relation<Product>;
 
-  @Column({ type: 'nvarchar', length: 200 })
+  @Column({ type: 'varchar', length: 200 })
   productName: string;
 
   @Column({ type: 'int' })

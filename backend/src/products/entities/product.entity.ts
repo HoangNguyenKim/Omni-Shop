@@ -24,7 +24,7 @@ export class Product {
   @JoinColumn({ name: 'categoryId' })
   category: Relation<Category>;
 
-  @Column({ type: 'nvarchar', length: 200 })
+  @Column({ type: 'varchar', length: 200 })
   name: string;
 
   @Column({ type: 'varchar', length: 200, unique: true })
@@ -33,19 +33,19 @@ export class Product {
   @Column({ type: 'text' })
   description: string;
 
-  @Column({ type: 'nvarchar', length: 500, nullable: true })
+  @Column({ type: 'varchar', length: 500, nullable: true })
   ingredients: string | null;
 
-  @Column({ type: 'nvarchar', length: 1000, nullable: true })
+  @Column({ type: 'varchar', length: 1000, nullable: true })
   cookingGuide: string | null;
 
-  @Column({ type: 'nvarchar', length: 500, nullable: true })
+  @Column({ type: 'varchar', length: 500, nullable: true })
   dippingNote: string | null;
 
-  @Column({ type: 'nvarchar', length: 500, nullable: true })
+  @Column({ type: 'varchar', length: 500, nullable: true })
   storageNote: string | null;
 
-  @Column({ type: 'nvarchar', length: 100 })
+  @Column({ type: 'varchar', length: 100 })
   weightOrUnit: string;
 
   @Column({
@@ -56,13 +56,13 @@ export class Product {
   })
   price: number;
 
-  @Column({ type: 'nvarchar', length: 500 })
+  @Column({ type: 'varchar', length: 500 })
   imageUrl: string;
 
-  @Column({ type: 'nvarchar', length: 500, nullable: true })
+  @Column({ type: 'varchar', length: 500, nullable: true })
   detailImageUrl: string | null;
 
-  @Column({ type: 'nvarchar', length: 60, nullable: true })
+  @Column({ type: 'varchar', length: 60, nullable: true })
   badgeText: string | null;
 
   @Column({ type: 'boolean', default: true })

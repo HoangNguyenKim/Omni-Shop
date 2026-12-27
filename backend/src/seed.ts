@@ -1,8 +1,12 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
+import { existsSync } from 'node:fs';
 import { DataSource } from 'typeorm';
 import { Admin } from './admin/entities/admin.entity.js';
 import { Category } from './categories/entities/category.entity.js';
+import { SQLITE_DB_PATH } from './common/paths.js';
+import { OrderItem } from './orders/entities/order-item.entity.js';
+import { Order } from './orders/entities/order.entity.js';
 import { Product } from './products/entities/product.entity.js';
 import {
   DEFAULT_SITE_SETTINGS,
@@ -200,13 +204,110 @@ export const INITIAL_PRODUCTS = [
   },
 ] as const;
 
+async function tryMigrateFromLegacySqlite(
+  pgDataSource: DataSource,
+): Promise<boolean> {
+  if (pgDataSource.options.type !== 'postgres') {
+    return false;
+  }
+
+  const legacyPath =
+    process.env.LEGACY_SQLITE_PATH?.trim() ||
+    process.env.DB_PATH?.trim() ||
+    SQLITE_DB_PATH;
+
+  if (!existsSync(legacyPath)) {
+    return false;
+  }
+
+  let legacyDs: DataSource | null = null;
+  try {
+    legacyDs = new DataSource({
+      type: 'better-sqlite3',
+      database: legacyPath,
+      readonly: true,
+      entities: [Category, Product, Order, OrderItem, Admin, SiteSetting],
+      synchronize: false,
+    });
+    await legacyDs.initialize();
+
+    const categories = await legacyDs
+      .getRepository(Category)
+      .find({ order: { id: 'ASC' } });
+    if (categories.length === 0) {
+      return false;
+    }
+
+    const products = await legacyDs
+      .getRepository(Product)
+      .find({ order: { id: 'ASC' } });
+    const admins = await legacyDs
+      .getRepository(Admin)
+      .find({ order: { id: 'ASC' } });
+    const settings = await legacyDs
+      .getRepository(SiteSetting)
+      .find({ order: { id: 'ASC' } });
+    const orders = await legacyDs
+      .getRepository(Order)
+      .find({ order: { id: 'ASC' } });
+    const orderItems = await legacyDs
+      .getRepository(OrderItem)
+      .find({ order: { id: 'ASC' } });
+
+    await pgDataSource.transaction(async (manager) => {
+      if (categories.length > 0) await manager.save(Category, categories);
+      if (products.length > 0) await manager.save(Product, products);
+      if (admins.length > 0) await manager.save(Admin, admins);
+      if (settings.length > 0) await manager.save(SiteSetting, settings);
+      if (orders.length > 0) await manager.save(Order, orders);
+      if (orderItems.length > 0) await manager.save(OrderItem, orderItems);
+
+      const tables = [
+        'Categories',
+        'Products',
+        'Admins',
+        'SiteSettings',
+        'Orders',
+        'OrderItems',
+      ];
+      for (const table of tables) {
+        await manager.query(
+          `SELECT setval(pg_get_serial_sequence('"${table}"', 'id'), COALESCE((SELECT MAX("id") FROM "${table}"), 1), EXISTS (SELECT 1 FROM "${table}"))`,
+        );
+      }
+    });
+
+    logger.log(
+      `Đã tự động di chuyển dữ liệu cũ từ SQLite (${legacyPath}) sang PostgreSQL: ${categories.length} danh mục, ${products.length} món, ${orders.length} đơn hàng.`,
+    );
+    return true;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    logger.warn(
+      `Bỏ qua bước di chuyển SQLite cũ (${msg}) — tiếp tục khởi tạo dữ liệu mặc định.`,
+    );
+    return false;
+  } finally {
+    if (legacyDs?.isInitialized) {
+      await legacyDs.destroy().catch(() => undefined);
+    }
+  }
+}
+
 export async function runSeed(dataSource: DataSource): Promise<void> {
   const categoryRepo = dataSource.getRepository(Category);
   const productRepo = dataSource.getRepository(Product);
   const adminRepo = dataSource.getRepository(Admin);
   const settingRepo = dataSource.getRepository(SiteSetting);
 
-  const existingCategories = await categoryRepo.count();
+  let existingCategories = await categoryRepo.count();
+  if (existingCategories === 0) {
+    const migrated = await tryMigrateFromLegacySqlite(dataSource);
+    if (migrated) {
+      existingCategories = await categoryRepo.count();
+    }
+  }
+
   if (existingCategories === 0) {
     logger.log('Đang khởi tạo dữ liệu mẫu đặc sản truyền thống Việt Nam...');
 
@@ -244,7 +345,7 @@ export async function runSeed(dataSource: DataSource): Promise<void> {
       await productRepo.save(product);
     }
 
-    logger.log('Hoàn tất khởi tạo 3 danh mục và 8 món đặc sản vào SQL Server!');
+    logger.log('Hoàn tất khởi tạo 3 danh mục và 8 món đặc sản vào Cơ sở dữ liệu!');
   } else {
     for (const prodData of INITIAL_PRODUCTS) {
       const existingProd = await productRepo.findOne({
@@ -304,19 +405,36 @@ const isMainModule =
 
 if (isMainModule) {
   const { config } = await import('dotenv');
-  const { LOCAL_STORE_PATH, SQLITE_DB_PATH } = await import('./common/paths.js');
+  const { LOCAL_STORE_PATH } = await import('./common/paths.js');
   const { ensureDatabaseExists } = await import('./database/ensure-database.js');
   const { LocalJsonDataSource } = await import(
     './database/local-json-datasource.js'
   );
-  const { Order } = await import('./orders/entities/order.entity.js');
-  const { OrderItem } = await import('./orders/entities/order-item.entity.js');
 
   config();
   const dbReady = await ensureDatabaseExists();
-  const dbType = (process.env.DB_TYPE ?? 'sqlite').trim().toLowerCase();
+  const dbType = (process.env.DB_TYPE ?? 'postgres').trim().toLowerCase();
 
-  if (dbReady && (dbType === 'sqlite' || dbType === 'better-sqlite3')) {
+  if (
+    dbReady &&
+    (dbType === 'postgres' || dbType === 'postgresql' || dbType === 'pg')
+  ) {
+    const ds = new DataSource({
+      type: 'postgres',
+      host: process.env.DB_HOST ?? 'localhost',
+      port: Number.parseInt(process.env.DB_PORT ?? '5432', 10),
+      username: process.env.DB_USERNAME ?? 'omnishop',
+      password: process.env.DB_PASSWORD ?? 'omnishop_secret_2026',
+      database: process.env.DB_NAME ?? 'omnishop',
+      ssl:
+        process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
+      entities: [Category, Product, Order, OrderItem, Admin, SiteSetting],
+      synchronize: true,
+    });
+    await ds.initialize();
+    await runSeed(ds);
+    await ds.destroy();
+  } else if (dbReady && (dbType === 'sqlite' || dbType === 'better-sqlite3')) {
     const ds = new DataSource({
       type: 'better-sqlite3',
       database: process.env.DB_PATH?.trim() || SQLITE_DB_PATH,

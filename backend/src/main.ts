@@ -17,6 +17,9 @@ async function bootstrap() {
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
+  // Tin tưởng 1 lớp Reverse Proxy (Nginx / Cloudflare) để Rate Limiter đọc đúng IP thực của khách hàng
+  app.set('trust proxy', 1);
+
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },

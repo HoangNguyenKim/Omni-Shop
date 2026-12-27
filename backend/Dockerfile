@@ -3,23 +3,25 @@
 FROM node:22-slim AS builder
 WORKDIR /app
 
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends python3 make g++ \
+  && rm -rf /var/lib/apt/lists/*
+
 COPY package.json package-lock.json ./
-RUN npm install
+RUN npm ci
 
 COPY tsconfig.json tsconfig.build.json nest-cli.json ./
 COPY src ./src
-RUN npm run build
+RUN npm run build && npm prune --omit=dev
 
 FROM node:22-slim AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=9998
-ENV DB_TYPE=sqlite
-ENV DB_PATH=/app/data/omnishop.sqlite
+ENV DB_TYPE=postgres
 
-COPY package.json package-lock.json ./
-RUN npm install --omit=dev && npm cache clean --force
-
+COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 RUN mkdir -p /app/uploads /app/data && chown -R node:node /app
 
