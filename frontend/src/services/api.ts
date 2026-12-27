@@ -302,18 +302,23 @@ function buildOfflineFallbackOrder(
   const randomSuffix = Math.random().toString(36).slice(2, 5).toUpperCase();
   const orderCode = `DH-${stamp}-WEB-${randomSuffix}`;
 
-  const itemMap = new Map(cartItems.map((entry) => [entry.product.id, entry.product]));
   let totalAmount = 0;
   const orderItems = payload.items.map((item, idx) => {
-    const prod = itemMap.get(item.productId);
+    const cartEntry =
+      cartItems[idx] ?? cartItems.find((c) => c.product.id === item.productId);
+    const prod = cartEntry?.product;
     const unitPrice = prod ? Number(prod.price) : 0;
     const subTotal = unitPrice * item.quantity;
     totalAmount += subTotal;
+    const unitLabel = cartEntry?.variantLabel || prod?.weightOrUnit || '';
+    const noteSuffix = cartEntry?.itemNote?.trim()
+      ? ` [Ghi chú: ${cartEntry.itemNote.trim()}]`
+      : '';
     return {
       id: idx + 1,
       productId: item.productId,
       productName: prod
-        ? `${prod.name} (${prod.weightOrUnit})`
+        ? `${prod.name}${unitLabel ? ` (${unitLabel})` : ''}${noteSuffix}`
         : `Món #${item.productId}`,
       quantity: item.quantity,
       unitPrice,
@@ -340,6 +345,16 @@ export async function submitOrder(
   payload: CreateOrderPayload,
   cartItems: CartItem[] = [],
 ): Promise<OrderResponse & { savedOffline?: boolean }> {
+  // Nếu giỏ có món demo từ trang /menu (ID >= 10000) hoặc trình duyệt đang mất mạng,
+  // tạo phiếu đơn cục bộ đầy đủ kèm quy cách & ghi chú món để khách vẫn chốt gửi Zalo/FB mượt mà.
+  const hasDemoMenuItems = cartItems.some((c) => c.product.id >= 10000);
+  if (hasDemoMenuItems || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+    return {
+      ...buildOfflineFallbackOrder(payload, cartItems),
+      savedOffline: true,
+    };
+  }
+
   try {
     const res = await fetchWithBackendDetection('/orders', {
       method: 'POST',

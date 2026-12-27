@@ -3,16 +3,14 @@ import {
   Check,
   CheckCircle2,
   Copy,
-  ExternalLink,
-  MessageCircle,
+  CreditCard,
+  MapPin,
   Phone,
+  User,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import {
-  getDynamicContactUrl,
-  useSiteSettings,
-} from '../context/SiteSettingsContext';
+import { useEffect, useState } from 'react';
+import { useSiteSettings } from '../context/SiteSettingsContext';
 import { formatVND } from '../utils/format';
 import type { CompletedOrderModalData } from './CartDrawer';
 
@@ -25,21 +23,12 @@ const MODAL_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 export function OrderSuccessModal({ data, onClose }: OrderSuccessModalProps) {
   const { settings } = useSiteSettings();
-  const [copiedAgain, setCopiedAgain] = useState(false);
-  const [redirectTriggered, setRedirectTriggered] = useState(false);
-  const openedOrderCodeRef = useRef<string | null>(null);
-
-  const isDirectOrder = data?.order.contactChannel === 'DIRECT';
-  const zaloUrl = getDynamicContactUrl('ZALO', settings);
-  const facebookUrl = getDynamicContactUrl('FACEBOOK', settings);
-  const redirectUrl =
-    data?.order.contactChannel === 'FACEBOOK' ? facebookUrl : zaloUrl;
+  const isTet = settings.tetThemeEnabled;
+  const [copiedCode, setCopiedCode] = useState(false);
 
   useEffect(() => {
     if (!data) {
-      setCopiedAgain(false);
-      setRedirectTriggered(false);
-      openedOrderCodeRef.current = null;
+      setCopiedCode(false);
       return;
     }
 
@@ -55,46 +44,25 @@ export function OrderSuccessModal({ data, onClose }: OrderSuccessModalProps) {
     };
   }, [data, onClose]);
 
-  useEffect(() => {
-    if (!data || data.order.contactChannel === 'DIRECT') return;
-    if (openedOrderCodeRef.current === data.order.orderCode) return;
-
-    const targetUrl =
-      data.order.contactChannel === 'FACEBOOK'
-        ? getDynamicContactUrl('FACEBOOK', settings)
-        : getDynamicContactUrl('ZALO', settings);
-    const timer = window.setTimeout(() => {
-      openedOrderCodeRef.current = data.order.orderCode;
-      setRedirectTriggered(true);
-      window.open(targetUrl, '_blank', 'noopener,noreferrer');
-    }, 1500);
-
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [data, settings.zaloPhone, settings.hotline, settings.fbPageId]);
-
-  const handleCopyAgain = async () => {
+  const handleCopyOrderCode = async () => {
     if (!data) return;
     try {
-      await navigator.clipboard.writeText(data.clipboardText);
-      setCopiedAgain(true);
-      window.setTimeout(() => setCopiedAgain(false), 1800);
+      await navigator.clipboard.writeText(data.order.orderCode);
+      setCopiedCode(true);
+      window.setTimeout(() => setCopiedCode(false), 1800);
     } catch {
       const textarea = document.createElement('textarea');
-      textarea.value = data.clipboardText;
+      textarea.value = data.order.orderCode;
       document.body.appendChild(textarea);
       textarea.select();
       document.execCommand('copy');
       document.body.removeChild(textarea);
-      setCopiedAgain(true);
-      window.setTimeout(() => setCopiedAgain(false), 1800);
+      setCopiedCode(true);
+      window.setTimeout(() => setCopiedCode(false), 1800);
     }
   };
 
-  const channelLabel =
-    data?.order.contactChannel === 'ZALO' ? 'Zalo' : 'Facebook Messenger';
-  const isCopied = Boolean(data?.copiedAutomatically || copiedAgain);
+  const isTransfer = data?.paymentMethod === 'TRANSFER';
 
   return (
     <AnimatePresence>
@@ -119,7 +87,7 @@ export function OrderSuccessModal({ data, onClose }: OrderSuccessModalProps) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 14, scale: 0.98 }}
             transition={{ duration: 0.28, ease: MODAL_EASE }}
-            className="relative z-10 w-full max-w-lg max-h-[90dvh] overflow-y-auto overflow-x-hidden rounded-[8px] bg-[#FAF7F2] border border-[#231F20]/18 p-4 sm:p-8 shadow-2xl"
+            className="relative z-10 w-full max-w-lg max-h-[90dvh] overflow-y-auto overflow-x-hidden rounded-[8px] bg-[#FAF7F2] border border-[#231F20]/18 p-4 sm:p-7 shadow-2xl"
           >
             <button
               type="button"
@@ -130,34 +98,54 @@ export function OrderSuccessModal({ data, onClose }: OrderSuccessModalProps) {
               <X className="w-4 h-4" />
             </button>
 
-            <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 mb-4 pr-11">
-              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-[4px] bg-[#283E30]/12 text-[#283E30] flex items-center justify-center shrink-0">
+            {/* Tiêu đề xác nhận */}
+            <div className="flex items-start sm:items-center gap-3 mb-4 pr-11">
+              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-[6px] bg-[#283E30]/12 text-[#283E30] flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={2} />
               </div>
               <div className="min-w-0">
                 <p className="m-0 text-[12.5px] sm:text-[13px] font-medium text-[#283E30]">
-                  Đã ghi nhận thông tin đặt món
+                  Đặt hàng thành công
                 </p>
                 <h2
                   id="order-success-title"
-                  className="m-0 font-serif text-[18.5px] sm:text-[23px] leading-[1.25] text-[#231F20] break-words"
+                  className="m-0 font-serif text-[19px] sm:text-[23px] leading-[1.25] text-[#231F20] break-words"
                 >
-                  Phiếu đặt món của bạn
+                  Xác nhận đơn hàng
                 </h2>
               </div>
             </div>
 
-            <div className="bg-[#F2ECE1] p-3.5 sm:p-4 rounded-[6px] border border-[#283E30]/25 space-y-2.5">
-              <p className="m-0 text-[14px] sm:text-[15px] font-semibold text-[#283E30]">
-                {isDirectOrder
-                  ? '✅ Đã ghi nhận thông tin đặt món thành công!'
-                  : isCopied
-                    ? '✅ Đã sao chép sẵn thông tin đặt món vào máy của bạn!'
-                    : 'Đã tổng hợp xong thông tin đặt món — hãy bấm "Copy lại thông tin" bên dưới:'}
-              </p>
+            {/* Mã đơn hàng */}
+            <div className="mb-3.5 px-3.5 py-2.5 rounded-[6px] bg-[#FFFFFF] border border-[#231F20]/12 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="block text-[11.5px] text-[#6A615B]">Mã đơn hàng</span>
+                <span className="price-num text-[14.5px] font-bold text-[#231F20] tracking-[0.02em]">
+                  {data.order.orderCode}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopyOrderCode}
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[4px] border border-[#231F20]/16 bg-[#FAF7F2] hover:bg-[#F2ECE1] text-[12px] font-semibold text-[#231F20] cursor-pointer shrink-0"
+              >
+                {copiedCode ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-[#283E30]" />
+                    <span>Đã chép</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Sao chép mã</span>
+                  </>
+                )}
+              </button>
+            </div>
 
-              {/* Bảng tóm tắt món đã đặt */}
-              <div className="p-3 rounded-[5px] bg-[#FFFFFF] border border-[#231F20]/10 space-y-1.5 text-[13px] text-[#231F20]">
+            {/* Tóm tắt món đã đặt */}
+            <div className="bg-[#F2ECE1] p-3.5 sm:p-4 rounded-[6px] border border-[#283E30]/20 space-y-3">
+              <div className="p-3 rounded-[5px] bg-[#FFFFFF] border border-[#231F20]/10 space-y-2 text-[13.5px] text-[#231F20]">
                 {data.order.items.map((item) => (
                   <div
                     key={`${item.productId}-${item.id}`}
@@ -172,135 +160,95 @@ export function OrderSuccessModal({ data, onClose }: OrderSuccessModalProps) {
                     </span>
                   </div>
                 ))}
-                <div className="pt-1.5 border-t border-[#231F20]/10 flex items-baseline justify-between gap-2 font-semibold">
-                  <span>Tổng tạm tính</span>
-                  <span className="price-num text-[15px] text-[#B83B2B]">
+                <div className="pt-2 border-t border-[#231F20]/10 flex items-baseline justify-between gap-2 font-semibold">
+                  <span>Tổng thanh toán</span>
+                  <span
+                    className={`price-num text-[16px] ${
+                      isTet ? 'text-[#9E1B1B]' : 'text-[#B83B2B]'
+                    }`}
+                  >
                     {formatVND(data.order.totalAmount)}
                   </span>
                 </div>
               </div>
 
-              {isDirectOrder ? (
-                <div className="p-2.5 rounded-[5px] bg-[#FFFFFF] border border-[#231F20]/12 text-[13px] sm:text-[13.5px] leading-[1.55] text-[#231F20]">
-                  {data.savedOffline ? (
-                    <>
-                      Hóa đơn đã được sao chép sẵn. Hãy bấm nút{' '}
-                      <strong>Gửi qua Zalo</strong> hoặc{' '}
-                      <strong>Gửi qua Facebook</strong> bên dưới rồi{' '}
-                      <strong>Dán (Paste) &amp; Gửi</strong> cho bếp chốt đơn ngay nhé!
-                    </>
-                  ) : (
-                    <>
-                      Đơn hàng của bạn đã được lưu tại bếp. Bếp sẽ gọi xác nhận qua số{' '}
-                      <strong className="price-num">{data.order.customerPhone}</strong>{' '}
-                      hoặc bạn có thể bấm <strong>Gửi phiếu qua Zalo / Facebook</strong> bên dưới để chốt nhanh hơn.
-                    </>
-                  )}
+              {/* Thông tin nhận hàng & thanh toán */}
+              <div className="p-3 rounded-[5px] bg-[#FFFFFF] border border-[#231F20]/10 space-y-1.5 text-[13px] text-[#4A433F]">
+                <div className="flex items-center gap-2">
+                  <User className="w-3.5 h-3.5 text-[#6A615B] shrink-0" />
+                  <span className="font-medium text-[#231F20]">
+                    {data.order.customerName}
+                  </span>
+                  <span>·</span>
+                  <span className="price-num font-medium text-[#231F20]">
+                    {data.order.customerPhone}
+                  </span>
                 </div>
-              ) : (
-                <div className="p-2.5 rounded-[5px] bg-[#FFFFFF] border border-[#231F20]/12 text-[13.5px] sm:text-[14px] leading-[1.55] text-[#231F20]">
-                  <strong className="text-[#B83B2B]">Bước cuối cùng:</strong>{' '}
-                  {redirectTriggered ? 'Đã mở ' : 'Khi '}
-                  <strong>{channelLabel}</strong>
-                  {redirectTriggered ? ', bạn ' : ' mở ra, bạn '}
-                  <strong>chạm giữ vào ô nhắn tin → chọn DÁN (PASTE) → bấm GỬI</strong>{' '}
-                  để bếp nhận đơn ngay nhé!
+                <div className="flex items-start gap-2">
+                  <MapPin className="w-3.5 h-3.5 mt-0.5 text-[#6A615B] shrink-0" />
+                  <span>{data.order.shippingAddress}</span>
                 </div>
-              )}
+                <div className="flex items-center gap-2">
+                  <CreditCard className="w-3.5 h-3.5 text-[#6A615B] shrink-0" />
+                  <span>
+                    Thanh toán:{' '}
+                    <strong className="text-[#231F20]">
+                      {isTransfer
+                        ? 'Chuyển khoản ngân hàng'
+                        : 'Tiền mặt khi nhận hàng (COD)'}
+                    </strong>
+                  </span>
+                </div>
+              </div>
+
+              {/* Thông báo trạng thái xử lý */}
+              <div className="p-3 rounded-[5px] bg-[#FFFFFF] border border-[#231F20]/12 text-[13px] leading-[1.55] text-[#231F20]">
+                {isTransfer ? (
+                  <>
+                    Đơn hàng đã được ghi nhận. Khi chuyển khoản, vui lòng ghi nội dung{' '}
+                    <strong className="price-num text-[#9E1B1B]">
+                      {data.order.orderCode}
+                    </strong>{' '}
+                    — bếp sẽ xác nhận thanh toán và gọi báo giờ giao qua số{' '}
+                    <strong className="price-num">{data.order.customerPhone}</strong>.
+                  </>
+                ) : (
+                  <>
+                    Đơn hàng của bạn đã được chuyển thẳng tới bếp{' '}
+                    <strong>{settings.brandName}</strong>. Bếp sẽ gọi xác nhận qua số{' '}
+                    <strong className="price-num">{data.order.customerPhone}</strong>{' '}
+                    trước khi giao món.
+                  </>
+                )}
+              </div>
             </div>
 
-              {/* Khung xem trước thông tin gửi bếp */}
-            <div className="mt-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                <span className="text-[12.5px] sm:text-[13px] font-medium text-[#6A615B]">
-                  Nội dung đặt món gửi bếp:
-                </span>
-                <button
-                  type="button"
-                  onClick={handleCopyAgain}
-                  className="inline-flex items-center gap-1.5 text-[12.5px] sm:text-[13px] font-semibold text-[#B83B2B] hover:underline bg-transparent border-0 p-0 cursor-pointer shrink-0"
-                >
-                  {copiedAgain ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Đã copy lại!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copy lại</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-              <pre className="m-0 p-3 sm:p-3.5 max-h-36 sm:max-h-44 overflow-y-auto overflow-x-hidden rounded-[4px] border border-[#231F20]/14 bg-[#FDFBF7] font-sans text-[12.5px] sm:text-[13px] leading-[1.55] text-[#4A433F] whitespace-pre-wrap break-words">
-                {data.clipboardText}
-              </pre>
+            {/* Hotline hỗ trợ nhanh */}
+            <div className="mt-3.5 flex items-center justify-center gap-1.5 text-[12.5px] text-[#6A615B]">
+              <Phone className="w-3.5 h-3.5 text-[#9E1B1B]" />
+              <span>Cần thay đổi đơn? Gọi bếp ngay:</span>
+              <a
+                href={`tel:${settings.hotline.replace(/\s+/g, '')}`}
+                className="price-num font-semibold text-[#231F20] hover:text-[#9E1B1B] no-underline"
+              >
+                {settings.hotline}
+              </a>
             </div>
 
-            {/* Cụm nút hành động sau khi đặt món */}
-            {isDirectOrder ? (
-              <div className="mt-5 sm:mt-6 space-y-2.5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <a
-                    href={zaloUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn-step inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-[4px] bg-[#283E30] hover:bg-[#1E3024] text-[#FAF7F2] text-[14px] font-medium no-underline"
-                  >
-                    <Phone className="w-4 h-4 shrink-0" />
-                    <span>Gửi phiếu qua Zalo</span>
-                  </a>
-                  <a
-                    href={facebookUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn-step inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-[4px] border border-[#231F20]/22 bg-[#FDFBF7] hover:bg-[#F2ECE1] text-[#231F20] text-[14px] font-medium no-underline"
-                  >
-                    <MessageCircle className="w-4 h-4 shrink-0" />
-                    <span>Gửi qua Facebook</span>
-                  </a>
-                </div>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="btn-step w-full h-11 px-4 rounded-[4px] bg-[#B83B2B] hover:bg-[#9A2E20] text-[#FAF7F2] text-[14.5px] font-medium cursor-pointer border-0"
-                >
-                  Hoàn tất &amp; Quay lại thực đơn
-                </button>
-              </div>
-            ) : (
-              <div className="mt-5 sm:mt-6 flex flex-col sm:flex-row gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleCopyAgain}
-                  className="btn-step inline-flex items-center justify-center gap-2 h-11 px-4 rounded-[4px] border border-[#231F20]/22 bg-[#FDFBF7] hover:bg-[#F2ECE1] text-[#231F20] text-[14px] sm:text-[14.5px] font-medium cursor-pointer"
-                >
-                  {copiedAgain ? (
-                    <>
-                      <Check className="w-4 h-4 text-[#283E30] shrink-0" />
-                      <span>Đã sao chép hóa đơn</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-4 h-4 shrink-0" />
-                      <span>Copy lại hóa đơn</span>
-                    </>
-                  )}
-                </button>
-
-                <a
-                  href={redirectUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn-step flex-1 inline-flex items-center justify-center gap-2 h-11 px-4 sm:px-5 rounded-[4px] bg-[#B83B2B] hover:bg-[#9A2E20] text-[#FAF7F2] text-[14.5px] sm:text-[15px] font-medium no-underline"
-                >
-                  <span>Mở {channelLabel} ngay</span>
-                  <ExternalLink className="w-4 h-4 shrink-0" />
-                </a>
-              </div>
-            )}
+            {/* Nút đóng */}
+            <div className="mt-4 sm:mt-5">
+              <button
+                type="button"
+                onClick={onClose}
+                className={`btn-step w-full h-11 px-4 rounded-[4px] text-[#FAF7F2] text-[14.5px] font-semibold cursor-pointer border-0 ${
+                  isTet
+                    ? 'bg-[#9E1B1B] hover:bg-[#7D1313]'
+                    : 'bg-[#B83B2B] hover:bg-[#9A2E20]'
+                }`}
+              >
+                Hoàn tất &amp; Tiếp tục mua sắm
+              </button>
+            </div>
           </motion.div>
         </div>
       )}

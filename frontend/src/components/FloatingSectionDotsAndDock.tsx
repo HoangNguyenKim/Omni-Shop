@@ -19,23 +19,38 @@ export function FloatingSectionDotsAndDock() {
 
   return (
     <>
-      {/* Cụm 2 nút chữ nhật xếp chồng góc trái dưới trên Desktop (chuẩn mẫu KWEB) */}
-      <div className="hidden md:flex flex-col gap-1.5 fixed left-5 bottom-5 z-30 shadow-lg">
+      {/* Cụm 2 nút icon tròn gọn góc trái dưới trên Desktop — rê chuột vào mới mở chữ */}
+      <div className="hidden md:flex flex-col items-start gap-2.5 fixed left-5 bottom-5 z-30">
         <a
           href={telHref}
-          className="btn-step inline-flex items-center gap-2.5 h-11 px-4 rounded-[2px] bg-[#222423] hover:bg-[#343735] text-[#FFFFFF] text-[13.5px] font-medium no-underline"
+          aria-label="Gọi đặt món"
+          className="group relative inline-flex items-center h-11 rounded-full bg-[#222423] hover:bg-[#343735] text-[#FFFFFF] text-[13.5px] font-medium no-underline shadow-lg overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] px-3 hover:pr-4 focus-visible:pr-4"
         >
-          <Phone className="w-4 h-4" />
-          <span>Gọi đặt món</span>
+          <Phone className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+          <span className="max-w-0 opacity-0 whitespace-nowrap overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:max-w-[150px] group-hover:opacity-100 group-hover:ml-2.5 group-focus-visible:max-w-[150px] group-focus-visible:opacity-100 group-focus-visible:ml-2.5">
+            Gọi đặt món
+          </span>
         </a>
 
         <button
           type="button"
           onClick={openDrawer}
-          className="btn-step inline-flex items-center gap-2.5 h-11 px-4 rounded-[2px] bg-[#283E30] hover:bg-[#1E3024] text-[#FFFFFF] text-[13.5px] font-medium cursor-pointer border-0"
+          aria-label={
+            totalQuantity > 0
+              ? `Chốt đơn (${totalQuantity} món)`
+              : 'Mở giỏ đặt món'
+          }
+          className="group relative inline-flex items-center h-11 rounded-full bg-[#283E30] hover:bg-[#1E3024] text-[#FFFFFF] text-[13.5px] font-medium cursor-pointer border-0 shadow-lg transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] px-3 hover:pr-4 focus-visible:pr-4"
         >
-          <ShoppingBag className="w-4 h-4" />
-          <span className="price-num">
+          <span className="relative inline-flex items-center justify-center shrink-0">
+            <ShoppingBag className="w-5 h-5" strokeWidth={1.9} />
+            {totalQuantity > 0 && (
+              <span className="price-num absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-[#F4CE6A] text-[#7B1111] text-[10.5px] font-bold flex items-center justify-center shadow-xs">
+                {totalQuantity}
+              </span>
+            )}
+          </span>
+          <span className="price-num max-w-0 opacity-0 whitespace-nowrap overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:max-w-[180px] group-hover:opacity-100 group-hover:ml-2.5 group-focus-visible:max-w-[180px] group-focus-visible:opacity-100 group-focus-visible:ml-2.5">
             {totalQuantity > 0
               ? `Chốt đơn (${totalQuantity} món)`
               : 'Mở giỏ đặt món'}

@@ -1447,29 +1447,6 @@ export function ContentAndTemplatesTab({
                   </ul>
                 )}
 
-                {form.preOrderSteps.filter(Boolean).length > 0 && (
-                  <div
-                    className={`mt-3.5 pt-3 border-t flex flex-wrap gap-1.5 text-[10.5px] ${
-                      form.tetThemeEnabled
-                        ? 'border-[#F4CE6A]/25'
-                        : 'border-[#FFFFFF]/14'
-                    }`}
-                  >
-                    {form.preOrderSteps.filter(Boolean).map((step, i) => (
-                      <span
-                        key={i}
-                        className={`px-2 py-0.5 rounded-full border ${
-                          form.tetThemeEnabled
-                            ? 'bg-[#4A0909]/70 border-[#F4CE6A]/35 text-[#FFF6DF]'
-                            : 'bg-[#FFFFFF]/10 border-[#FFFFFF]/18 text-[#FAF7F2]'
-                        }`}
-                      >
-                        {step}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
                 <div
                   className={`mt-4 text-[#222423] rounded-[8px] p-4 space-y-2.5 ${
                     form.tetThemeEnabled

@@ -30,8 +30,13 @@ export interface Product {
 }
 
 export interface CartItem {
+  lineKey: string;
   product: Product;
   quantity: number;
+  variantId?: string;
+  variantLabel?: string;
+  itemNote?: string;
+  priceChangedFrom?: number;
 }
 
 export interface CreateOrderPayload {

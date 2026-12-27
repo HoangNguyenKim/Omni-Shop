@@ -13,6 +13,7 @@ import { PreOrderAndVisitFooter } from './components/PreOrderAndVisitFooter';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { ProductShowcase } from './components/ProductShowcase';
 import { SignatureShowcase } from './components/SignatureShowcase';
+import { TetMenuDemoPage } from './pages/TetMenuDemoPage';
 import {
   Tet2027CountdownStrip,
   Tet2027ShowcaseStrip,
@@ -24,8 +25,8 @@ import {
   SiteSettingsProvider,
   useSiteSettings,
 } from './context/SiteSettingsContext';
-import { fetchCategories, fetchProducts } from './services/api';
-import type { Category, Product } from './types/shop';
+import { fetchProducts } from './services/api';
+import type { Product } from './types/shop';
 
 function isAdminRoutePath(pathname: string): boolean {
   const normalized = pathname.replace(/\/+$/, '') || '/';
@@ -37,26 +38,30 @@ function isAdminRoutePath(pathname: string): boolean {
   );
 }
 
-function StorefrontView() {
+function isMenuRoutePath(pathname: string): boolean {
+  const normalized = pathname.replace(/\/+$/, '') || '/';
+  return (
+    normalized === '/menu' ||
+    normalized.startsWith('/menu/') ||
+    normalized === '/thuc-don' ||
+    normalized.startsWith('/thuc-don/')
+  );
+}
+
+function StorefrontView({ onNavigateMenu }: { onNavigateMenu: () => void }) {
   const { settings } = useSiteSettings();
-  const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [usingFallback, setUsingFallback] = useState(false);
 
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [completedOrder, setCompletedOrder] =
-    useState<CompletedOrderModalData | null>(null);
   const tetEnabled = settings.tetThemeEnabled;
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchCategories(), fetchProducts(null)])
-      .then(([catRes, prodRes]) => {
+    fetchProducts(null)
+      .then((prodRes) => {
         if (!active) return;
-        setCategories(catRes.data);
         setProducts(prodRes.data);
-        setUsingFallback(catRes.fromFallback || prodRes.fromFallback);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -80,7 +85,7 @@ function StorefrontView() {
       </a>
 
       <Tet2027TopRibbon />
-      <Header />
+      <Header onNavigateMenu={onNavigateMenu} />
 
       <main className="flex-1">
         <HeroSection />
@@ -94,28 +99,18 @@ function StorefrontView() {
         />
         <TetSectionDivider enabled={tetEnabled} />
         <ProductShowcase
-          categories={categories}
-          products={products}
-          usingFallback={usingFallback}
-          onSelectProduct={setSelectedProduct}
+          featuredProduct={products.find((p) => p.isFeatured) ?? products[0] ?? null}
+          onNavigateMenu={onNavigateMenu}
         />
         <TetSectionDivider enabled={tetEnabled} />
         <PreOrderAndVisitFooter />
       </main>
 
-      <CartFlyLayer />
       <FloatingSectionDotsAndDock />
 
       <ProductDetailModal
         product={selectedProduct}
         onClose={() => setSelectedProduct(null)}
-      />
-
-      <CartDrawer onOrderCompleted={setCompletedOrder} />
-
-      <OrderSuccessModal
-        data={completedOrder}
-        onClose={() => setCompletedOrder(null)}
       />
     </div>
   );
@@ -129,6 +124,8 @@ function AppRouter() {
   const [pathname, setPathname] = useState<string>(() =>
     typeof window !== 'undefined' ? window.location.pathname : '/',
   );
+  const [completedOrder, setCompletedOrder] =
+    useState<CompletedOrderModalData | null>(null);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -149,11 +146,32 @@ function AppRouter() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
+  const handleNavigateMenu = useCallback(() => {
+    window.history.pushState({}, '', '/menu');
+    setPathname('/menu');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
   if (isAdminRoutePath(pathname)) {
     return <AdminApp onNavigateHome={handleNavigateHome} />;
   }
 
-  return <StorefrontView />;
+  return (
+    <>
+      {isMenuRoutePath(pathname) ? (
+        <TetMenuDemoPage onNavigateHome={handleNavigateHome} />
+      ) : (
+        <StorefrontView onNavigateMenu={handleNavigateMenu} />
+      )}
+
+      <CartFlyLayer />
+      <CartDrawer onOrderCompleted={setCompletedOrder} />
+      <OrderSuccessModal
+        data={completedOrder}
+        onClose={() => setCompletedOrder(null)}
+      />
+    </>
+  );
 }
 
 export default function App() {

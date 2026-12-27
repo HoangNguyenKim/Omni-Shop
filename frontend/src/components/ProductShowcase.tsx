@@ -1,358 +1,232 @@
-import { AnimatePresence, motion } from 'framer-motion';
-import { Check, Plus } from 'lucide-react';
-import { useState } from 'react';
-import { useCart } from '../context/CartContext';
+import { motion } from 'framer-motion';
+import { ArrowRight } from 'lucide-react';
 import { useSiteSettings } from '../context/SiteSettingsContext';
-import {
-  BanhChungSvg,
-  TetBlossomBranchSvg,
-  TetCornerOrnamentSvg,
-} from './Tet2027Theme';
-import type { Category, Product } from '../types/shop';
+import type { Product } from '../types/shop';
 import { formatVND } from '../utils/format';
+import { TetBlossomBranchSvg } from './Tet2027Theme';
 
 interface ProductShowcaseProps {
-  categories: Category[];
-  products: Product[];
-  usingFallback: boolean;
-  onSelectProduct: (product: Product) => void;
+  featuredProduct?: Product | null;
+  onNavigateMenu?: () => void;
 }
 
 const SETTLE_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
-function MenuPriceRow({
-  product,
-  onSelectProduct,
-}: {
-  product: Product;
-  onSelectProduct: (product: Product) => void;
-}) {
-  const { addItem, items } = useCart();
-  const [justAdded, setJustAdded] = useState(false);
-
-  const inCartQty =
-    items.find((entry) => entry.product.id === product.id)?.quantity ?? 0;
-
-  const isOutOfStock = !product.isAvailable;
-
-  const handleQuickAdd = (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.stopPropagation();
-    if (isOutOfStock) return;
-    addItem(product, 1, e.currentTarget);
-    setJustAdded(true);
-    window.setTimeout(() => setJustAdded(false), 1000);
-  };
-
-  return (
-    <div className="py-3.5 sm:py-4 border-b border-[#222423]/10 last:border-b-0 group flex flex-col sm:block">
-      <div className="contents sm:flex sm:items-baseline sm:justify-between sm:gap-2">
-        <button
-          type="button"
-          onClick={() => onSelectProduct(product)}
-          className={`order-1 self-start sm:self-auto min-w-0 text-left bg-transparent border-0 p-0 cursor-pointer font-sans text-[15.5px] md:text-[16px] leading-[1.35] font-semibold transition-colors ${
-            isOutOfStock
-              ? 'text-[#6E716D] hover:text-[#222423]'
-              : 'text-[#222423] group-hover:text-[#283E30]'
-          }`}
-        >
-          <span>{product.name}</span>
-          {isOutOfStock && (
-            <span className="ml-2 inline-block align-middle px-2 py-0.5 rounded-[2px] bg-[#3A3D3B] text-[#FAF9F5] text-[11px] font-medium">
-              Tạm hết mẻ
-            </span>
-          )}
-        </button>
-
-        {/* Đường kẻ chấm bi nhà hàng chuẩn mẫu KWEB (........) */}
-        <span
-          aria-hidden="true"
-          className="menu-leader hidden sm:block sm:order-2 min-w-4"
-        />
-
-        <div className="order-3 mt-2.5 sm:mt-0 flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
-          <span
-            className={`price-num font-serif text-[16px] sm:text-[16.5px] font-semibold whitespace-nowrap ${
-              isOutOfStock ? 'text-[#6E716D]' : 'text-[#222423]'
-            }`}
-          >
-            {formatVND(product.price)}
-          </span>
-
-          {isOutOfStock ? (
-            <button
-              type="button"
-              disabled
-              aria-disabled="true"
-              aria-label={`${product.name} hiện tạm hết`}
-              className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 h-8 px-2.5 rounded-[2px] text-[12.5px] font-medium bg-[#E5E3DC] text-[#6E716D] border border-[#222423]/12 cursor-not-allowed"
-            >
-              <span>Tạm hết</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleQuickAdd}
-              aria-label={`Thêm ${product.name} vào giỏ`}
-              className={`btn-step shrink-0 whitespace-nowrap inline-flex items-center gap-1 h-8 px-2.5 rounded-[2px] text-[12.5px] font-medium cursor-pointer border ${
-                justAdded
-                  ? 'bg-[#B83B2B] text-[#FFFFFF] border-[#B83B2B]'
-                  : 'bg-[#F7F5F0] hover:bg-[#283E30] text-[#222423] hover:text-[#FFFFFF] border-[#222423]/20 hover:border-[#283E30]'
-              }`}
-            >
-              {justAdded ? (
-                <>
-                  <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2.3} />
-                  <span>Đã thêm</span>
-                </>
-              ) : (
-                <>
-                  <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
-                  <span>Giỏ{inCartQty > 0 ? ` (${inCartQty})` : ''}</span>
-                </>
-              )}
-            </button>
-          )}
-        </div>
-      </div>
-
-      <p className="order-2 m-0 mt-1 text-[12.5px] sm:text-[13px] leading-[1.5] text-[#6E716D] line-clamp-2 sm:line-clamp-1">
-        <span className="font-medium text-[#4A4D4A]">{product.weightOrUnit}</span>
-        <span className="mx-1.5 text-[#222423]/35">·</span>
-        <span>{product.ingredients || product.description}</span>
-      </p>
-    </div>
-  );
-}
-
 export function ProductShowcase({
-  categories,
-  products,
-  usingFallback,
-  onSelectProduct,
+  featuredProduct,
+  onNavigateMenu,
 }: ProductShowcaseProps) {
   const { settings } = useSiteSettings();
-  const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(
-    null,
-  );
-  const menuFooterNote = settings.menuFooterNote.trim();
-  const menuFooterHighlight = settings.menuFooterHighlight.trim();
-  const hasMenuFooter = menuFooterNote.length > 0 || menuFooterHighlight.length > 0;
+  const isTet = settings.tetThemeEnabled;
 
-  const filteredProducts =
-    selectedCategoryId === null
-      ? products
-      : products.filter((p) => p.categoryId === selectedCategoryId);
+  const dishName =
+    featuredProduct?.name || 'Giò Lụa Gia Truyền Thượng Hạng';
+  const dishDesc =
+    featuredProduct?.description ||
+    'Thịt nạc thăn nóng dẻo quết tay cùng nước mắm cốt nhĩ, gói chặt trong lá chuối hột cho hương thơm dịu nhẹ — món chủ đạo không thể thiếu trên mâm cỗ đầu xuân.';
+  const dishImage =
+    featuredProduct?.imageUrl || '/images/products/gio-lua-la-chuoi.jpg';
+  const dishPrice = featuredProduct?.price ?? 135000;
+  const dishUnit = featuredProduct?.weightOrUnit || 'Đòn 500g';
 
-  const previewProduct = filteredProducts[0] || products[0];
-  const previewOutOfStock = previewProduct ? !previewProduct.isAvailable : false;
-  const previewBadge = previewProduct
-    ? previewOutOfStock
-      ? 'Tạm hết mẻ'
-      : previewProduct.badgeText?.trim() || ''
-    : '';
+  // Nếu mô tả cũ còn nhắc bảng giá bên dưới thì tự dùng câu dẫn gọn khớp thiết kế mới
+  const rawDesc = settings.menuDescription.trim();
+  const menuTagline =
+    !rawDesc || rawDesc.includes('+ Giỏ') || rawDesc.includes('từng nhóm')
+      ? 'Đặc sản thủ công gói mới mỗi ngày — sẵn sàng cho mâm cỗ Tết trọn vị.'
+      : rawDesc;
+
+  const handleGoMenu = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (
+      !onNavigateMenu ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.shiftKey ||
+      e.altKey ||
+      e.button !== 0
+    ) {
+      return;
+    }
+    e.preventDefault();
+    onNavigateMenu();
+  };
 
   return (
     <section
       id="thuc-don"
       aria-labelledby="menu-heading"
-      className="py-16 md:py-24 bg-[#EFECE4]"
+      className="relative overflow-hidden py-16 md:py-24 lg:min-h-[calc(100svh-78px)] lg:flex lg:items-center bg-[#EFECE4]"
     >
-      <div className="wrap">
-        {/* Đầu mục 2 cột chuẩn KWEB (#menu) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-end mb-8 sm:mb-10">
-          <div className="lg:col-span-5">
-            <p className="m-0 mb-2.5 inline-flex items-center gap-1.5 text-[11.5px] uppercase tracking-[0.14em] font-semibold text-[#283E30]">
+      {/* Họa tiết hoa mai nhẹ 2 góc trên khi bật chủ đề Tết */}
+      {isTet && (
+        <>
+          <TetBlossomBranchSvg
+            variant="mai"
+            className="hidden md:block pointer-events-none absolute top-0 left-0 w-36 h-24 opacity-60 -scale-x-100"
+          />
+          <TetBlossomBranchSvg
+            variant="mai"
+            className="hidden md:block pointer-events-none absolute top-0 right-0 w-36 h-24 opacity-60"
+          />
+        </>
+      )}
+
+      <div className="relative z-10 wrap w-full">
+        {/* Hàng tiêu đề: Trái là ✦ MENU / Thực đơn · Phải là mô tả ngắn + nút Mua hàng ngay */}
+        <div
+          className={`flex flex-col lg:flex-row lg:items-center justify-between gap-5 lg:gap-8 pb-7 sm:pb-9 border-b ${
+            isTet ? 'border-[#D4A024]/30' : 'border-[#222423]/12'
+          }`}
+        >
+          <div className="shrink-0">
+            <p className="m-0 mb-2 inline-flex items-center gap-2 text-[20px] uppercase tracking-[0.12em] font-semibold text-[#283E30]">
               <span>✦</span>
               <span>MENU</span>
             </p>
             <h2
               id="menu-heading"
-              className="m-0 font-serif text-[28px] sm:text-[32px] md:text-[42px] leading-[1.15] text-[#222423]"
+              className="m-0 font-serif text-[32px] sm:text-[38px] md:text-[46px] leading-[1.1] text-[#222423]"
             >
               {settings.menuTitle.trim() || 'Thực đơn'}
             </h2>
           </div>
 
-          {settings.menuDescription.trim() && (
-            <div className="lg:col-span-7">
-              <p className="m-0 text-[15px] leading-[1.68] text-[#4A4D4A]">
-                {settings.menuDescription}
-              </p>
-            </div>
-          )}
+          <div className="flex flex-col sm:flex-row sm:items-center lg:justify-end gap-4 sm:gap-6 flex-1 min-w-0">
+            <p className="m-0 text-[14.5px] sm:text-[15.5px] leading-[1.6] text-[#4A4D4A] max-w-[44ch] lg:text-right">
+              {menuTagline}
+            </p>
+
+            {onNavigateMenu && (
+              <motion.a
+                href="/menu"
+                onClick={handleGoMenu}
+                initial={{ opacity: 0, x: 30, scale: 0.9 }}
+                whileInView={{ opacity: 1, x: 0, scale: 1 }}
+                viewport={{ once: true, amount: 0.35 }}
+                transition={{
+                  duration: 0.55,
+                  delay: 0.14,
+                  ease: SETTLE_EASE,
+                }}
+                whileHover={{ y: -2, scale: 1.02 }}
+                whileTap={{ scale: 0.97 }}
+                className={`group relative overflow-hidden shrink-0 inline-flex items-center justify-center gap-2.5 h-12 sm:h-[52px] px-7 sm:px-8 rounded-full text-[14.5px] sm:text-[15px] font-semibold whitespace-nowrap no-underline cursor-pointer transition-shadow ${
+                  isTet
+                    ? 'bg-[#8E1616] hover:bg-[#731010] text-[#FFF9EC] border border-[#E5B84B]/70 ring-4 ring-[#E5B84B]/18 shadow-[0_14px_28px_-10px_rgba(142,22,22,0.58)] hover:shadow-[0_18px_32px_-10px_rgba(142,22,22,0.72)]'
+                    : 'bg-[#283E30] hover:bg-[#1E3024] text-[#FAF7F2] border border-[#283E30] shadow-[0_12px_24px_-10px_rgba(40,62,48,0.5)]'
+                }`}
+              >
+                <motion.span
+                  aria-hidden="true"
+                  initial={{ x: '-130%' }}
+                  whileInView={{ x: '230%' }}
+                  viewport={{ once: true, amount: 0.35 }}
+                  transition={{
+                    duration: 0.9,
+                    delay: 0.45,
+                    ease: SETTLE_EASE,
+                  }}
+                  className="pointer-events-none absolute inset-y-0 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-[#FFF4D2]/30 to-transparent"
+                />
+                <span className="relative z-10">Mua hàng ngay</span>
+                <ArrowRight
+                  className="relative z-10 w-4 h-4 shrink-0 transition-transform duration-200 group-hover:translate-x-1"
+                  strokeWidth={2.2}
+                />
+              </motion.a>
+            )}
+          </div>
         </div>
 
-        {usingFallback && import.meta.env.VITE_STANDALONE_DEMO !== 'true' && (
-          <div
-            role="status"
-            className="mb-6 px-4 py-3 rounded-[2px] border border-[#D99B26]/45 bg-[#FFFFFF] text-[13.5px] text-[#4A4D4A]"
-          >
-            Đang hiển thị thực đơn tham khảo nhanh trên trình duyệt — vui lòng
-            nhắn Zalo hoặc gọi trực tiếp để bếp báo mẻ nóng còn sẵn trong khung
-            giờ này.
-          </div>
-        )}
-
-        {/* Khung Thực đơn nền trắng trung tâm (kiểu Thực Đơn Tiệc Xuân khi bật Tết) */}
-        <div
-          className={`relative overflow-hidden rounded-[4px] p-4 sm:p-8 lg:p-10 shadow-xs ${
-            settings.tetThemeEnabled
-              ? 'bg-[#FFFDF8] border-2 border-[#D4A024]/55'
-              : 'bg-[#FFFFFF] border border-[#222423]/10'
+        {/* Thẻ món Đề Xuất lớn chuẩn bố cục 2 cột ngang */}
+        <motion.article
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.25 }}
+          transition={{ duration: 0.55, ease: SETTLE_EASE }}
+          className={`mt-8 sm:mt-10 rounded-[14px] overflow-hidden grid grid-cols-1 md:grid-cols-12 ${
+            isTet
+              ? 'bg-[#FFFDF8] border border-[#D4A024]/45 shadow-[0_18px_40px_-24px_rgba(123,17,17,0.22)]'
+              : 'bg-[#FFFFFF] border border-[#222423]/12 shadow-[0_16px_36px_-22px_rgba(34,36,35,0.16)]'
           }`}
         >
-          {settings.tetThemeEnabled && (
-            <>
-              <TetCornerOrnamentSvg position="tl" />
-              <TetCornerOrnamentSvg position="tr" />
-              <TetCornerOrnamentSvg position="bl" />
-              <TetCornerOrnamentSvg position="br" />
-              <TetBlossomBranchSvg
-                variant="mai"
-                className="hidden sm:block pointer-events-none absolute top-0 right-0 w-36 h-24 opacity-80"
-              />
-            </>
-          )}
-          {/* Hàng nút lọc hình viên thuốc (Pill Tabs) */}
-          <div
-            role="tablist"
-            aria-label="Nhóm thực đơn đặc sản"
-            className="flex flex-nowrap sm:flex-wrap items-center gap-2 sm:gap-2.5 -mx-1 px-1 pt-0.5 pb-4 sm:mx-0 sm:px-0 sm:pt-0 sm:pb-6 overflow-x-auto sm:overflow-visible border-b border-[#222423]/10 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+          {/* Cột ảnh bên trái */}
+          <a
+            href="/menu"
+            onClick={handleGoMenu}
+            aria-label={`Xem món ${dishName} trong thực đơn`}
+            className="group relative md:col-span-5 lg:col-span-4 bg-[#E6E1D6] min-h-[220px] sm:min-h-[260px] md:min-h-[300px] overflow-hidden block"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={selectedCategoryId === null}
-              onClick={() => setSelectedCategoryId(null)}
-              className={`shrink-0 whitespace-nowrap h-9 sm:h-10 px-4 sm:px-5 rounded-full text-[13px] sm:text-[13.5px] font-medium cursor-pointer border transition-colors ${
-                selectedCategoryId === null
-                  ? 'bg-[#283E30] text-[#FFFFFF] border-[#283E30]'
-                  : 'bg-[#FFFFFF] text-[#222423] border-[#222423]/18 hover:border-[#283E30]'
+            <img
+              src={dishImage}
+              alt={dishName}
+              loading="lazy"
+              decoding="async"
+              className="w-full h-full object-cover block transition-transform duration-500 group-hover:scale-105"
+            />
+          </a>
+
+          {/* Cột nội dung bên phải */}
+          <div className="md:col-span-7 lg:col-span-8 p-6 sm:p-8 lg:p-10 flex flex-col justify-between gap-6">
+            <div className="space-y-3">
+              <p
+                className={`m-0 inline-flex items-center gap-2 text-[11.5px] uppercase tracking-[0.14em] font-bold ${
+                  isTet ? 'text-[#9E1B1B]' : 'text-[#283E30]'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`inline-block w-[3px] h-3.5 rounded-full ${
+                    isTet ? 'bg-[#9E1B1B]' : 'bg-[#283E30]'
+                  }`}
+                />
+                <span>{settings.brandName} ĐỀ XUẤT</span>
+              </p>
+
+              <h3 className="m-0 font-serif text-[24px] sm:text-[28px] lg:text-[32px] font-semibold leading-[1.2] text-[#222423]">
+                {dishName}
+              </h3>
+
+              <p className="m-0 text-[14.5px] sm:text-[15.5px] leading-[1.7] text-[#4A4D4A] max-w-[60ch] line-clamp-3">
+                {dishDesc}
+              </p>
+            </div>
+
+            <div
+              className={`pt-5 border-t border-dashed flex flex-wrap items-center justify-between gap-4 ${
+                isTet ? 'border-[#D4A024]/45' : 'border-[#222423]/16'
               }`}
             >
-              Tất cả món ({products.length})
-            </button>
-
-            {categories.map((cat) => {
-              const isSelected = selectedCategoryId === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  onClick={() => setSelectedCategoryId(cat.id)}
-                  className={`shrink-0 whitespace-nowrap h-9 sm:h-10 px-4 sm:px-5 rounded-full text-[13px] sm:text-[13.5px] font-medium cursor-pointer border transition-colors ${
-                    isSelected
-                      ? 'bg-[#283E30] text-[#FFFFFF] border-[#283E30]'
-                      : 'bg-[#FFFFFF] text-[#222423] border-[#222423]/18 hover:border-[#283E30]'
+              <div className="flex items-baseline flex-wrap gap-x-2.5 gap-y-1">
+                <span
+                  className={`price-num font-serif text-[23px] sm:text-[26px] font-bold ${
+                    isTet ? 'text-[#9E1B1B]' : 'text-[#283E30]'
                   }`}
                 >
-                  {cat.name}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Nội dung 2 cột: Trái là Ảnh đại diện nhóm (~38%), Phải là Bảng giá kẻ chấm (~62%) */}
-          <div className="pt-5 sm:pt-8 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-10 items-start">
-            <div className="lg:col-span-5">
-              {previewProduct && (
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={previewProduct.id}
-                    initial={{ opacity: 0, scale: 0.98 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.35, ease: SETTLE_EASE }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onSelectProduct(previewProduct)}
-                      className={`relative block w-full p-0 rounded-[4px] overflow-hidden aspect-[4/3] bg-[#EFECE4] cursor-pointer text-left ${
-                        settings.tetThemeEnabled
-                          ? 'border-2 border-[#D4A024]/60 shadow-xs'
-                          : 'border-0'
-                      }`}
-                    >
-                      <img
-                        src={previewProduct.imageUrl}
-                        alt={previewProduct.name}
-                        className={`photo-zoom w-full h-full object-cover block hover:scale-105 ${
-                          previewOutOfStock ? 'opacity-75 grayscale-[25%]' : ''
-                        }`}
-                      />
-                      {previewBadge && (
-                        <span
-                          className={`absolute top-3 left-3 -rotate-2 px-2.5 py-1 text-[11.5px] font-semibold tracking-tight shadow-xs ${
-                            previewOutOfStock
-                              ? 'bg-[#3A3D3B] border border-[#3A3D3B] text-[#FAF9F5]'
-                              : settings.tetThemeEnabled
-                                ? 'bg-[#9E1B1B] border border-[#F4CE6A] text-[#FFF6DF]'
-                                : 'bg-[#FFFFFF] border border-[#222423] text-[#222423]'
-                          }`}
-                        >
-                          {previewBadge}
-                        </span>
-                      )}
-                    </button>
-                    <div className="mt-2.5 sm:mt-3 flex items-baseline justify-between gap-3 text-[12.5px] sm:text-[13px] text-[#6E716D]">
-                      <span className="font-medium text-[#222423] min-w-0">
-                        {previewProduct.name}
-                      </span>
-                      <span className="price-num shrink-0 whitespace-nowrap">
-                        {previewProduct.weightOrUnit}
-                      </span>
-                    </div>
-                  </motion.div>
-                </AnimatePresence>
-              )}
-            </div>
-
-            <div className="lg:col-span-7">
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={selectedCategoryId ?? 'all'}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.25, ease: SETTLE_EASE }}
-                >
-                  {filteredProducts.map((product) => (
-                    <MenuPriceRow
-                      key={product.id}
-                      product={product}
-                      onSelectProduct={onSelectProduct}
-                    />
-                  ))}
-                </motion.div>
-              </AnimatePresence>
-            </div>
-          </div>
-
-          {/* Dòng ghi chú chân bảng thực đơn (tự ẩn khi chủ quán xóa trống cả 2 dòng) */}
-          {hasMenuFooter && (
-            <div
-              className={`mt-6 sm:mt-8 pt-4 border-t text-[12.5px] sm:text-[13px] leading-[1.55] text-[#6E716D] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
-                settings.tetThemeEnabled
-                  ? 'border-[#D4A024]/35'
-                  : 'border-[#222423]/10'
-              }`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                {settings.tetThemeEnabled && (
-                  <BanhChungSvg className="w-8 h-8 shrink-0 hidden sm:block" />
-                )}
-                {menuFooterNote ? <span>{menuFooterNote}</span> : <span />}
-              </div>
-              {menuFooterHighlight && (
-                <span className="font-medium text-[#283E30] sm:shrink-0">
-                  {menuFooterHighlight}
+                  {formatVND(dishPrice)}
                 </span>
+                <span className="text-[13.5px] text-[#6E716D]">
+                  / {dishUnit} · có đủ quy cách chọn
+                </span>
+              </div>
+
+              {onNavigateMenu && (
+                <a
+                  href="/menu"
+                  onClick={handleGoMenu}
+                  className={`btn-step group inline-flex items-center justify-center gap-1.5 h-10 sm:h-11 px-5 sm:px-6 rounded-full text-[13.5px] sm:text-[14px] font-semibold no-underline border transition-colors ${
+                    isTet
+                      ? 'bg-[#FFFFFF] hover:bg-[#9E1B1B] border-[#9E1B1B]/45 hover:border-[#9E1B1B] text-[#9E1B1B] hover:text-[#FFF9EC]'
+                      : 'bg-[#FFFFFF] hover:bg-[#283E30] border-[#283E30]/45 hover:border-[#283E30] text-[#283E30] hover:text-[#FFFFFF]'
+                  }`}
+                >
+                  <span>Đặt món này</span>
+                  <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+                </a>
               )}
             </div>
-          )}
-        </div>
+          </div>
+        </motion.article>
       </div>
     </section>
   );

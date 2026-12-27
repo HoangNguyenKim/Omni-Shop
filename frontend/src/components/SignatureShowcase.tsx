@@ -170,7 +170,7 @@ export function SignatureShowcase({
         {/* Header 2 cột chuẩn KWEB (#signature) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-end mb-10 sm:mb-12">
           <div className="lg:col-span-6">
-            <p className="m-0 mb-2.5 inline-flex items-center gap-1.5 text-[11.5px] uppercase tracking-[0.14em] font-semibold text-[#283E30]">
+            <p className="m-0 mb-2.5 inline-flex items-center gap-2 text-[20px] uppercase tracking-[0.12em] font-semibold text-[#283E30]">
               <span>✦</span>
               <span>SIGNATURE</span>
             </p>

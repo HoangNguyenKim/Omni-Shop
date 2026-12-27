@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useScroll, useSpring } from 'framer-motion';
-import { Menu, ShoppingBag, X } from 'lucide-react';
+import { ArrowRight, Menu, ShoppingBag, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useCart } from '../context/CartContext';
 import { useSiteSettings } from '../context/SiteSettingsContext';
@@ -12,7 +12,7 @@ export const KWEB_SECTIONS = [
   { id: 'visit', label: 'Đường đến' },
 ] as const;
 
-export function Header() {
+export function Header({ onNavigateMenu }: { onNavigateMenu?: () => void }) {
   const { totalQuantity, openDrawer, cartButtonRef, cartBumpKey } = useCart();
   const { settings } = useSiteSettings();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -176,13 +176,21 @@ export function Header() {
           })}
         </nav>
 
-        {/* Nút CTA bên phải (Giỏ hàng / Đặt món) */}
+        {/* Nút CTA bên phải: Có món (>0) hiện "Đơn hàng" mở giỏ, trống (=0) hiện "Đặt Món Ngay" qua /menu */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <motion.button
             ref={cartButtonRef}
             key={cartBumpKey}
             type="button"
-            onClick={openDrawer}
+            onClick={() => {
+              if (totalQuantity > 0) {
+                openDrawer();
+              } else if (onNavigateMenu) {
+                onNavigateMenu();
+              } else {
+                openDrawer();
+              }
+            }}
             initial={cartBumpKey > 0 ? { scale: 1 } : false}
             animate={
               cartBumpKey > 0
@@ -190,8 +198,12 @@ export function Header() {
                 : undefined
             }
             transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
-            aria-label={`Mở giỏ đặt món, hiện có ${totalQuantity} món`}
-            className={`btn-step inline-flex items-center gap-1.5 sm:gap-2.5 h-11 px-2.5 min-[380px]:px-3.5 md:px-5 rounded-[3px] text-[13.5px] sm:text-[14px] font-semibold whitespace-nowrap cursor-pointer ${
+            aria-label={
+              totalQuantity > 0
+                ? `Mở đơn hàng (${totalQuantity} món)`
+                : 'Đặt Món Ngay — Mở trang thực đơn'
+            }
+            className={`btn-step inline-flex items-center gap-1.5 sm:gap-2 h-11 px-3.5 md:px-5 rounded-[3px] text-[13.5px] sm:text-[14px] font-semibold whitespace-nowrap cursor-pointer ${
               isTet
                 ? 'bg-[#F4CE6A] hover:bg-[#FFE08A] text-[#7B1111] border border-[#FFF4D2]/70 shadow-xs'
                 : 'bg-[#283E30] hover:bg-[#1E3024] text-[#FAF7F2] border-0 font-medium'
@@ -203,19 +215,18 @@ export function Header() {
               }`}
               strokeWidth={2}
             />
-            <span className="hidden min-[420px]:inline">Giỏ đặt món</span>
-            <span className="min-[420px]:hidden">Giỏ</span>
-            <span
-              className={`price-num inline-flex items-center justify-center min-w-[21px] h-[21px] px-1.5 rounded-full text-[12px] font-bold ${
-                isTet
-                  ? 'bg-[#9E1B1B] text-[#FFF9EC]'
-                  : totalQuantity > 0
-                    ? 'bg-[#B83B2B] text-[#FFFFFF]'
-                    : 'bg-[#FFFFFF]/18 text-[#FAF7F2]'
-              }`}
-            >
-              {totalQuantity}
-            </span>
+            <span>{totalQuantity > 0 ? 'Đơn hàng' : 'Đặt Món Ngay'}</span>
+            {totalQuantity > 0 && (
+              <span
+                className={`price-num inline-flex items-center justify-center min-w-[21px] h-[21px] px-1.5 rounded-full text-[12px] font-bold ${
+                  isTet
+                    ? 'bg-[#9E1B1B] text-[#FFF9EC]'
+                    : 'bg-[#B83B2B] text-[#FFFFFF]'
+                }`}
+              >
+                {totalQuantity}
+              </span>
+            )}
           </motion.button>
 
           <button
@@ -268,6 +279,29 @@ export function Header() {
                   {item.label}
                 </a>
               ))}
+              {onNavigateMenu && (
+                <a
+                  href="/menu"
+                  onClick={(e) => {
+                    if (
+                      e.metaKey ||
+                      e.ctrlKey ||
+                      e.shiftKey ||
+                      e.altKey ||
+                      e.button !== 0
+                    ) {
+                      return;
+                    }
+                    e.preventDefault();
+                    setMobileMenuOpen(false);
+                    onNavigateMenu();
+                  }}
+                  className="mt-3 h-11 px-4 rounded-[4px] flex items-center justify-center gap-2 text-[14.5px] font-semibold bg-[#9E1B1B] text-[#FFF9EC] border border-[#E5B84B]/60 no-underline"
+                >
+                  <span>Đặt Món Ngay</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </a>
+              )}
               <div className="pt-3 pb-1 text-[13px] text-[#6E716D] space-y-1">
                 <p className="m-0">{settings.district}</p>
                 <p className="m-0">{settings.hours}</p>

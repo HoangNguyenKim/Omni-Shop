@@ -118,7 +118,7 @@ export function PreOrderAndVisitFooter() {
               {/* Cột trái chữ trắng */}
               <div className="lg:col-span-6 min-w-0">
                 {settings.preOrderEyebrow.trim() && (
-                  <p className="m-0 mb-2.5 inline-flex items-center gap-1.5 text-[11.5px] uppercase tracking-[0.14em] font-semibold text-[#D99B26]">
+                  <p className="m-0 mb-2.5 inline-flex items-center gap-2 text-[20px] uppercase tracking-[0.12em] font-semibold text-[#D99B26]">
                     <span>✦</span>
                     <span>{settings.preOrderEyebrow}</span>
                   </p>
@@ -160,30 +160,6 @@ export function PreOrderAndVisitFooter() {
                       </li>
                     ))}
                   </ul>
-                )}
-
-                {/* Các bước quy trình ngang */}
-                {settings.preOrderSteps.length > 0 && (
-                  <div
-                    className={`mt-8 pt-6 border-t flex flex-col min-[520px]:flex-row min-[520px]:flex-wrap gap-2 text-[12.5px] ${
-                      settings.tetThemeEnabled
-                        ? 'border-[#F4CE6A]/25'
-                        : 'border-[#FFFFFF]/14'
-                    }`}
-                  >
-                    {settings.preOrderSteps.map((step, idx) => (
-                      <span
-                        key={idx}
-                        className={`px-3.5 py-2 min-[520px]:px-3 min-[520px]:py-1.5 rounded-full border ${
-                          settings.tetThemeEnabled
-                            ? 'bg-[#4A0909]/70 border-[#F4CE6A]/35 text-[#FFF6DF]'
-                            : 'bg-[#FFFFFF]/10 border-[#FFFFFF]/18'
-                        }`}
-                      >
-                        {step}
-                      </span>
-                    ))}
-                  </div>
                 )}
               </div>
 
@@ -333,7 +309,7 @@ export function PreOrderAndVisitFooter() {
               {/* Cột trái: Bảng thông tin 5 hàng kẻ mảnh + Nút bản đồ & Zalo/FB */}
               <div className="lg:col-span-6 min-w-0">
                 {settings.visitEyebrow.trim() && (
-                  <p className="m-0 mb-2.5 inline-flex items-center gap-1.5 text-[11.5px] uppercase tracking-[0.14em] font-semibold text-[#283E30]">
+                  <p className="m-0 mb-2.5 inline-flex items-center gap-2 text-[20px] uppercase tracking-[0.12em] font-semibold text-[#283E30]">
                     <span>✦</span>
                     <span>{settings.visitEyebrow}</span>
                   </p>
