@@ -233,29 +233,7 @@ export function AdminApp({ onNavigateHome }: AdminAppProps) {
                   className="w-7 h-7 object-contain rounded-[3px]"
                 />
               ) : (
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 48 40"
-                  className="w-7 h-6 text-[#FAF7F2]"
-                  fill="none"
-                >
-                  <ellipse
-                    cx="22"
-                    cy="24"
-                    rx="17"
-                    ry="10"
-                    stroke="currentColor"
-                    strokeWidth="1.9"
-                    fill="#18221D"
-                  />
-                  <path
-                    d="M14 14.8C13 20 13 28 14 33.2M22 14C21.5 20 21.5 28 22 34M30 14.8C31 20 31 28 30 33.2"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                  />
-                  <circle cx="10" cy="24" r="2.2" fill="#D99B26" />
-                </svg>
+                <ShieldCheck className="w-5 h-5 text-[#D99B26]" strokeWidth={2} />
               )}
             </div>
 

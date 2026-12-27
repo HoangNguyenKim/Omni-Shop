@@ -454,12 +454,14 @@ export function PreOrderAndVisitFooter() {
       {/* Footer tối giản màu Olive-Charcoal (#262722 chuẩn mẫu KWEB) */}
       <footer className="bg-[#262722] text-[#FAF7F2]/80 pt-12 pb-20 md:pb-12 text-center text-[13px] leading-[1.8]">
         <div className="wrap space-y-1">
-          <p className="m-0 font-serif text-[17px] text-[#FFFFFF]">
-            {settings.brandName}
-            {settings.brandSubtitle.trim() !== ''
-              ? ` — ${settings.brandSubtitle}`
-              : ''}
-          </p>
+          {settings.brandName.trim() !== '' && (
+            <p className="m-0 font-serif text-[17px] text-[#FFFFFF]">
+              {settings.brandName}
+              {settings.brandSubtitle.trim() !== ''
+                ? ` — ${settings.brandSubtitle}`
+                : ''}
+            </p>
+          )}
           <p className="m-0">
             Địa chỉ: {settings.district} · Điện thoại / Zalo:{' '}
             <span className="price-num">{settings.hotline}</span> · Giờ mở

@@ -512,7 +512,7 @@ export function BrandAndContactTab({ showToast }: BrandAndContactTabProps) {
           >
             {settings.tetThemeEnabled && <TetHeaderDecorSvg />}
             <div className="relative z-10 flex items-center gap-2.5 min-w-0">
-              {form.logoUrl.trim() ? (
+              {form.logoUrl.trim() !== '' && (
                 <img
                   src={form.logoUrl}
                   alt={form.brandName || 'Logo tiệm'}
@@ -522,38 +522,6 @@ export function BrandAndContactTab({ showToast }: BrandAndContactTabProps) {
                       : 'rounded-[4px] bg-[#FFFFFF] border border-[#222423]/8'
                   }`}
                 />
-              ) : (
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 48 40"
-                  className={`w-9 h-8 shrink-0 ${
-                    settings.tetThemeEnabled ? 'text-[#F4CE6A]' : 'text-[#283E30]'
-                  }`}
-                  fill="none"
-                >
-                  <ellipse
-                    cx="22"
-                    cy="24"
-                    rx="17"
-                    ry="10"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    fill={settings.tetThemeEnabled ? '#7B1111' : '#EFECE4'}
-                  />
-                  <path
-                    d="M14 14.8C13 20 13 28 14 33.2M22 14C21.5 20 21.5 28 22 34M30 14.8C31 20 31 28 30 33.2"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M27 13L34 6M31 14L39 9"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                  />
-                  <circle cx="10" cy="24" r="2.2" fill="#F4CE6A" />
-                </svg>
               )}
 
               <div className="min-w-0 leading-tight">

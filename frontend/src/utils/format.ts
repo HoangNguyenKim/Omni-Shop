@@ -21,7 +21,7 @@ export const ORDER_TEMPLATE_VARIABLES: TemplateVariableMeta[] = [
     token: '{ten_quan}',
     label: 'Tên quán',
     shortLabel: 'Đơn · Tên quán',
-    description: 'Tự điền tên thương hiệu đang cấu hình (VD: LENA LE)',
+    description: 'Tự điền tên thương hiệu đang cấu hình',
     group: 'order',
   },
   {

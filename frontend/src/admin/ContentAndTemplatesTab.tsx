@@ -370,7 +370,7 @@ export function ContentAndTemplatesTab({
   };
 
   const sampleRenderedMessage = useMemo(() => {
-    const brandUpper = (form.brandName || 'LENA LE').toUpperCase();
+    const brandUpper = (form.brandName || 'TÊN THƯƠNG HIỆU').toUpperCase();
     if (templateKind === 'order') {
       return renderMessageTemplate(activeTemplateValue, {
         ten_quan: brandUpper,

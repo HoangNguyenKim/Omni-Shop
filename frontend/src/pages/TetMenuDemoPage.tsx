@@ -64,7 +64,7 @@ function mapTetItemToProduct(
 }
 
 export function TetMenuDemoPage({ onNavigateHome }: TetMenuDemoPageProps) {
-  const { settings } = useSiteSettings();
+  const { settings, settingsReady } = useSiteSettings();
   const { totalQuantity, openDrawer, addItem, cartButtonRef, cartBumpKey } =
     useCart();
   const menuHeadingRef = useRef<HTMLDivElement | null>(null);
@@ -318,49 +318,31 @@ export function TetMenuDemoPage({ onNavigateHome }: TetMenuDemoPageProps) {
                   e.preventDefault();
                   onNavigateHome();
                 }}
-                aria-label={`${settings.brandName} — Quay về trang chủ`}
-                className="inline-flex items-center gap-2 sm:gap-3 min-w-0 shrink-0 no-underline group text-[#FFF9EC]"
+                aria-label={`${settings.brandName || 'Trang chủ'} — Quay về trang chủ`}
+                className={`inline-flex items-center gap-2 sm:gap-3 min-w-0 shrink-0 no-underline group text-[#FFF9EC] transition-opacity duration-150 ${
+                  settingsReady ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                }`}
               >
-                {settings.logoUrl.trim() && !logoLoadFailed ? (
+                {settings.logoUrl.trim() && !logoLoadFailed && (
                   <img
                     src={settings.logoUrl}
                     alt={settings.brandName}
                     onError={() => setLogoLoadFailed(true)}
                     className="w-9 h-9 md:w-10 md:h-10 rounded-full object-contain bg-[#FFF9EC] p-0.5 ring-2 ring-[#F4CE6A]/85 shadow-xs shrink-0 transition-transform duration-200 group-hover:scale-105"
                   />
-                ) : (
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 48 40"
-                    className="w-9 h-8 text-[#F4CE6A] shrink-0 transition-transform duration-200 group-hover:scale-105"
-                    fill="none"
-                  >
-                    <ellipse
-                      cx="22"
-                      cy="24"
-                      rx="17"
-                      ry="10"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      fill="#7B1111"
-                    />
-                    <path
-                      d="M14 14.8C13 20 13 28 14 33.2M22 14C21.5 20 21.5 28 22 34M30 14.8C31 20 31 28 30 33.2"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                    />
-                    <circle cx="10" cy="24" r="2.2" fill="#F4CE6A" />
-                  </svg>
                 )}
 
                 <div className="min-w-0 leading-tight">
-                  <span className="block font-serif text-[16px] sm:text-[19px] md:text-[21px] font-semibold tracking-[-0.02em] text-[#FFF9EC] truncate">
-                    {settings.brandName}
-                  </span>
-                  <span className="hidden min-[380px]:block text-[9.5px] sm:text-[10.5px] uppercase tracking-[0.1em] sm:tracking-[0.14em] font-medium mt-0.5 text-[#F4CE6A] truncate max-w-[165px] sm:max-w-[250px]">
-                    {settings.brandSubtitle.trim() || 'GIÒ CHẢ & NEM TÔM TƯƠI'}
-                  </span>
+                  {settings.brandName.trim() !== '' && (
+                    <span className="block font-serif text-[16px] sm:text-[19px] md:text-[21px] font-semibold tracking-[-0.02em] text-[#FFF9EC] truncate">
+                      {settings.brandName}
+                    </span>
+                  )}
+                  {settings.brandSubtitle.trim() !== '' && (
+                    <span className="hidden min-[380px]:block text-[9.5px] sm:text-[10.5px] uppercase tracking-[0.1em] sm:tracking-[0.14em] font-medium mt-0.5 text-[#F4CE6A] truncate max-w-[165px] sm:max-w-[250px]">
+                      {settings.brandSubtitle}
+                    </span>
+                  )}
                 </div>
               </a>
             )}

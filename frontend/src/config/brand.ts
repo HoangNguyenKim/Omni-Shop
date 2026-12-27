@@ -1,7 +1,6 @@
 export const BRAND_CONFIG = {
-  name: import.meta.env.VITE_BRAND_NAME || 'LENA LE',
-  subtitle:
-    import.meta.env.VITE_BRAND_SUBTITLE || 'Giò Chả & Nem Tôm Tươi',
+  name: import.meta.env.VITE_BRAND_NAME || '',
+  subtitle: import.meta.env.VITE_BRAND_SUBTITLE || '',
   district:
     import.meta.env.VITE_SHOP_DISTRICT ||
     'A18TT18 Nguyễn Khuyến, Khu đô thị Văn Quán, Quận Hà Đông, Hà Nội',

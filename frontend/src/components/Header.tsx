@@ -14,7 +14,7 @@ export const KWEB_SECTIONS = [
 
 export function Header({ onNavigateMenu }: { onNavigateMenu?: () => void }) {
   const { totalQuantity, openDrawer, cartButtonRef, cartBumpKey } = useCart();
-  const { settings } = useSiteSettings();
+  const { settings, settingsReady } = useSiteSettings();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<string>('signature');
   const [logoLoadFailed, setLogoLoadFailed] = useState(false);
@@ -74,15 +74,15 @@ export function Header({ onNavigateMenu }: { onNavigateMenu?: () => void }) {
     >
       {isTet && <TetHeaderDecorSvg />}
       <div className="relative z-10 wrap h-[70px] md:h-[78px] flex items-center justify-between gap-2 sm:gap-4">
-        {/* Logo tuỳ chỉnh hoặc hình minh họa nét mảnh + Tên tiệm */}
+        {/* Logo & Tên thương hiệu của cửa hàng (không hiển thị logo/tên mặc định cũ khi đang tải lần đầu) */}
         <a
           href="#top"
           onClick={(e) => handleSmoothNav(e, '#top')}
-          className={`inline-flex items-center gap-2 sm:gap-3 min-w-0 no-underline group ${
-            isTet ? 'text-[#FFF9EC]' : 'text-[#222423]'
-          }`}
+          className={`inline-flex items-center gap-2 sm:gap-3 min-w-0 no-underline group transition-opacity duration-150 ${
+            settingsReady ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          } ${isTet ? 'text-[#FFF9EC]' : 'text-[#222423]'}`}
         >
-          {hasCustomLogo ? (
+          {hasCustomLogo && (
             <img
               src={settings.logoUrl}
               alt={settings.brandName}
@@ -93,49 +93,18 @@ export function Header({ onNavigateMenu }: { onNavigateMenu?: () => void }) {
                   : 'rounded-[3px]'
               }`}
             />
-          ) : (
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 48 40"
-              className={`w-8 h-7 min-[360px]:w-9 min-[360px]:h-8 sm:w-11 sm:h-9 shrink-0 transition-transform duration-200 group-hover:scale-105 ${
-                isTet ? 'text-[#F4CE6A]' : 'text-[#283E30]'
-              }`}
-              fill="none"
-            >
-              {/* Hình đòn giò gói lá chuối buộc lạt truyền thống nét vẽ tay */}
-              <ellipse
-                cx="22"
-                cy="24"
-                rx="17"
-                ry="10"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                fill={isTet ? '#7B1111' : '#EFECE4'}
-              />
-              <path
-                d="M14 14.8C13 20 13 28 14 33.2M22 14C21.5 20 21.5 28 22 34M30 14.8C31 20 31 28 30 33.2"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-              />
-              <path
-                d="M27 13L34 6M31 14L39 9"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-              <circle cx="10" cy="24" r="2.2" fill="#F4CE6A" />
-            </svg>
           )}
 
           <div className="min-w-0 leading-tight">
-            <span
-              className={`block font-serif text-[15.5px] min-[360px]:text-[17px] sm:text-[19px] md:text-[21px] font-semibold tracking-[-0.02em] truncate ${
-                isTet ? 'text-[#FFF9EC]' : 'text-[#222423]'
-              }`}
-            >
-              {settings.brandName}
-            </span>
+            {settings.brandName.trim() !== '' && (
+              <span
+                className={`block font-serif text-[15.5px] min-[360px]:text-[17px] sm:text-[19px] md:text-[21px] font-semibold tracking-[-0.02em] truncate ${
+                  isTet ? 'text-[#FFF9EC]' : 'text-[#222423]'
+                }`}
+              >
+                {settings.brandName}
+              </span>
+            )}
             {settings.brandSubtitle.trim() !== '' && (
               <span
                 className={`hidden min-[400px]:block text-[9.5px] sm:text-[10.5px] uppercase tracking-[0.09em] sm:tracking-[0.14em] font-medium mt-0.5 truncate max-w-[170px] sm:max-w-[260px] md:max-w-[320px] ${

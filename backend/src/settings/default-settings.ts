@@ -113,9 +113,9 @@ export const DEFAULT_PREORDER_MESSAGE_TEMPLATE = [
 export const STOREFRONT_SETTING_KEY = 'storefront';
 
 export const DEFAULT_SITE_SETTINGS: SiteSettingsPayload = {
-  brandName: 'LENA LE',
-  brandSubtitle: 'Giò Chả & Nem Tôm Tươi',
-  logoUrl: '/uploads/5bb08446-79ed-4c20-8468-0baede0155c3.png',
+  brandName: 'Cửa Hàng Đặc Sản',
+  brandSubtitle: '',
+  logoUrl: '',
   district: 'A18TT18 Nguyễn Khuyến, Khu đô thị Văn Quán, Quận Hà Đông, Hà Nội',
   hours: '05:30 – 20:00 mỗi ngày (Mẻ giò mới lúc 05:30 & 14:30)',
   closedDays: 'Mở cửa tất cả các ngày trong tuần · Nghỉ mùng 1–3 Tết',

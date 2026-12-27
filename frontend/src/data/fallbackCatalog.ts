@@ -203,7 +203,7 @@ export const FALLBACK_PRODUCTS: Product[] = [
 export const FALLBACK_SITE_SETTINGS: SiteSettings = {
   brandName: BRAND_CONFIG.name,
   brandSubtitle: BRAND_CONFIG.subtitle,
-  logoUrl: '/uploads/5bb08446-79ed-4c20-8468-0baede0155c3.png',
+  logoUrl: '',
   district: BRAND_CONFIG.district,
   hours: BRAND_CONFIG.hours,
   closedDays: 'Mở cửa tất cả các ngày trong tuần · Nghỉ mùng 1–3 Tết',

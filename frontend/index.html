@@ -4,7 +4,21 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#FAF7F2" />
-    <title>LENA LE — Giò Chả & Nem Tôm Tươi</title>
+    <title>Đặc Sản Truyền Thống</title>
+    <script>
+      try {
+        var raw = localStorage.getItem('omnishop_cached_site_settings_v1');
+        if (raw) {
+          var cached = JSON.parse(raw);
+          if (cached && typeof cached.brandName === 'string' && cached.brandName.trim()) {
+            var sub = typeof cached.brandSubtitle === 'string' && cached.brandSubtitle.trim()
+              ? ' — ' + cached.brandSubtitle.trim()
+              : '';
+            document.title = cached.brandName.trim() + sub;
+          }
+        }
+      } catch (e) {}
+    </script>
     <meta
       name="description"
       content="Giò lụa gói lá chuối, chả bò Đà Nẵng tiêu hạt, nem tôm đất cuốn tươi chưa rán và nem chua lá ổi. Thịt nóng trong ngày, không hàn the, giao nhanh nội thành."
