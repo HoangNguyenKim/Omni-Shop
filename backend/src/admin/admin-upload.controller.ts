@@ -1,7 +1,9 @@
 import {
   BadRequestException,
   Controller,
+  Optional,
   Post,
+  Req,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -11,8 +13,13 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { memoryStorage } from 'multer';
+import { AuditService } from '../audit/audit.service.js';
 import { UPLOADS_DIR } from '../common/paths.js';
-import { AdminAuthGuard } from './guards/admin-auth.guard.js';
+import {
+  AdminAuthGuard,
+  type AuthenticatedAdminRequest,
+  extractAdminActor,
+} from './guards/admin-auth.guard.js';
 import { detectImageMagicBytes } from './magic-bytes.util.js';
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5MB
@@ -20,6 +27,8 @@ const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5MB
 @Controller('admin/upload')
 @UseGuards(AdminAuthGuard)
 export class AdminUploadController {
+  constructor(@Optional() private readonly auditService?: AuditService) {}
+
   @Post()
   @UseInterceptors(
     FileInterceptor('file', {
@@ -31,7 +40,8 @@ export class AdminUploadController {
     }),
   )
   async uploadImage(
-    @UploadedFile() file?: Express.Multer.File,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Req() req: AuthenticatedAdminRequest,
   ): Promise<{ url: string }> {
     if (!file || !file.buffer || file.buffer.length === 0) {
       throw new BadRequestException('Vui lòng chọn tệp hình ảnh cần tải lên.');
@@ -56,6 +66,16 @@ export class AdminUploadController {
 
     await writeFile(fullPath, file.buffer);
 
-    return { url: `/uploads/${fileName}` };
+    const url = `/uploads/${fileName}`;
+    await this.auditService?.record({
+      actor: extractAdminActor(req),
+      action: 'MEDIA_UPLOADED',
+      entityType: 'Media',
+      entityId: fileName,
+      newValue: { url, sizeBytes: file.buffer.length, ext },
+      note: `Tải lên ảnh ${fileName}.`,
+    });
+
+    return { url };
   }
 }

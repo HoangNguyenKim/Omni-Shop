@@ -5,6 +5,7 @@ import {
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
+  UpdateDateColumn,
   type Relation,
 } from 'typeorm';
 import { Category } from '../../categories/entities/category.entity.js';
@@ -30,6 +31,9 @@ export class Product {
   @Column({ type: 'varchar', length: 200, unique: true })
   slug: string;
 
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  shortDescription: string | null;
+
   @Column({ type: 'text' })
   description: string;
 
@@ -47,6 +51,9 @@ export class Product {
 
   @Column({ type: 'varchar', length: 100 })
   weightOrUnit: string;
+
+  @Column({ type: 'varchar', length: 60, nullable: true })
+  unitNote: string | null;
 
   @Column({
     type: 'decimal',
@@ -71,6 +78,12 @@ export class Product {
   @Column({ type: 'boolean', default: false })
   isFeatured: boolean;
 
+  @Column({ type: 'int', default: 0 })
+  sortOrder: number;
+
   @CreateDateColumn()
   createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
 }

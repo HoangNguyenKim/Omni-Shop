@@ -1,4 +1,3 @@
-import bcrypt from 'bcryptjs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,13 +5,13 @@ import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Admin } from '../admin/entities/admin.entity.js';
 import { Category } from '../categories/entities/category.entity.js';
-import { OrderItem } from '../orders/entities/order-item.entity.js';
-import { Order } from '../orders/entities/order.entity.js';
 import { OrdersService } from '../orders/orders.service.js';
+import { PaymentCode } from '../payments/entities/payment-code.entity.js';
 import { Product } from '../products/entities/product.entity.js';
 import { runSeed } from '../seed.js';
 import { STOREFRONT_SETTING_KEY } from '../settings/default-settings.js';
 import { SiteSetting } from '../settings/entities/site-setting.entity.js';
+import { ALL_ENTITIES, ensureCustomDatabaseIndexes } from './database.module.js';
 
 describe('SQLite (better-sqlite3) DataSource Integration', () => {
   let tempDir: string;
@@ -23,11 +22,12 @@ describe('SQLite (better-sqlite3) DataSource Integration', () => {
     ds = new DataSource({
       type: 'better-sqlite3',
       database: join(tempDir, 'omnishop.sqlite'),
-      entities: [Category, Product, Order, OrderItem, Admin, SiteSetting],
+      entities: ALL_ENTITIES,
       synchronize: true,
       enableWAL: true,
     });
     await ds.initialize();
+    await ensureCustomDatabaseIndexes(ds);
     await runSeed(ds);
   });
 
@@ -38,20 +38,18 @@ describe('SQLite (better-sqlite3) DataSource Integration', () => {
     await rm(tempDir, { recursive: true, force: true });
   });
 
-  it('synchronizes all 6 entities, seeds initial data, and processes transactional orders on SQLite', async () => {
+  it('synchronizes all entities, seeds initial data without default password admin, enforces partial unique ACTIVE PaymentCode, and processes transactional orders', async () => {
     const categories = await ds.getRepository(Category).find();
     const products = await ds.getRepository(Product).find();
-    const admin = await ds.getRepository(Admin).findOne({
-      where: { username: 'admin' },
-    });
+    const legacyAdminCount = await ds.getRepository(Admin).count();
     const setting = await ds.getRepository(SiteSetting).findOne({
       where: { settingKey: STOREFRONT_SETTING_KEY },
     });
 
     expect(categories).toHaveLength(3);
     expect(products).toHaveLength(8);
-    expect(admin).not.toBeNull();
-    expect(await bcrypt.compare('Admin@123456', admin!.passwordHash)).toBe(true);
+    // AUTH-01: Không tạo tài khoản mật khẩu mặc định
+    expect(legacyAdminCount).toBe(0);
     expect(setting).not.toBeNull();
 
     const ordersService = new OrdersService(ds);
@@ -60,13 +58,38 @@ describe('SQLite (better-sqlite3) DataSource Integration', () => {
       customerPhone: '0912345678',
       shippingAddress: '125 Phố Huế, Hà Nội',
       note: 'Giao giờ trưa',
-      contactChannel: 'ZALO',
+      contactChannel: 'DIRECT',
       items: [{ productId: products[0].id, quantity: 2 }],
     });
 
     expect(createdOrder.orderCode).toMatch(/^DH-\d{8}-01-[A-Z0-9]{3}$/);
     expect(createdOrder.totalAmount).toBe(Number(products[0].price) * 2);
     expect(createdOrder.items).toHaveLength(1);
+
+    // CONC-04: Partial unique index bảo đảm mỗi đơn chỉ có tối đa 1 PaymentCode ACTIVE
+    const pcRepo = ds.getRepository(PaymentCode);
+    await pcRepo.save(
+      pcRepo.create({
+        orderId: createdOrder.id,
+        code: 'OMNI-TEST-001',
+        attemptNo: 1,
+        amount: createdOrder.totalAmount,
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+        status: 'ACTIVE',
+      }),
+    );
+    await expect(
+      pcRepo.save(
+        pcRepo.create({
+          orderId: createdOrder.id,
+          code: 'OMNI-TEST-002',
+          attemptNo: 2,
+          amount: createdOrder.totalAmount,
+          expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+          status: 'ACTIVE',
+        }),
+      ),
+    ).rejects.toThrow();
 
     // Kiểm tra đặt 25 đơn đồng thời cùng mili-giây không đụng độ Transaction hay trùng mã đơn
     const concurrentOrders = await Promise.all(

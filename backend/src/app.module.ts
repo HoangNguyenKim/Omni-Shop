@@ -5,9 +5,11 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AdminModule } from './admin/admin.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { AuditModule } from './audit/audit.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
+import { MailModule } from './mail/mail.module.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { ProductsModule } from './products/products.module.js';
 import { SeedService } from './seed.js';
@@ -26,6 +28,8 @@ import { SettingsModule } from './settings/settings.module.js';
       },
     ]),
     DatabaseModule.forRoot(),
+    MailModule,
+    AuditModule,
     HealthModule,
     CategoriesModule,
     ProductsModule,

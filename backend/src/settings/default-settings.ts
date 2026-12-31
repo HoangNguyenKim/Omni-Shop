@@ -80,6 +80,10 @@ export interface SiteSettingsPayload {
   tetThemeEnabled: boolean;
   tetTopBannerText: string;
   tetWishes: TetWishConfig[];
+  // Cấu hình vận hành đặt hàng & giao hàng (CFG-01, CFG-02, CFG-03)
+  shippingFee: number;
+  paymentTimeoutMinutes: number;
+  blockedDeliveryDates: string[];
 }
 
 export const DEFAULT_ORDER_MESSAGE_TEMPLATE = [
@@ -293,4 +297,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettingsPayload = {
       body: 'Mừng xuân 2027, bếp nhận đặt trước giò lễ 1kg buộc lạt đỏ & khay nem tôm cúng tất niên, giao nóng đúng hẹn!',
     },
   ],
+  shippingFee: 45000,
+  paymentTimeoutMinutes: 15,
+  blockedDeliveryDates: [],
 };

@@ -7,6 +7,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { CategoriesService } from '../categories/categories.service.js';
@@ -21,7 +22,11 @@ import {
 } from '../products/dto/admin-product.dto.js';
 import { Product } from '../products/entities/product.entity.js';
 import { ProductsService } from '../products/products.service.js';
-import { AdminAuthGuard } from './guards/admin-auth.guard.js';
+import {
+  AdminAuthGuard,
+  type AuthenticatedAdminRequest,
+  extractAdminActor,
+} from './guards/admin-auth.guard.js';
 
 @Controller('admin')
 @UseGuards(AdminAuthGuard)
@@ -37,42 +42,56 @@ export class AdminCatalogController {
   }
 
   @Post('products')
-  createProduct(@Body() dto: CreateProductDto): Promise<Product> {
-    return this.productsService.createProduct(dto);
+  createProduct(
+    @Body() dto: CreateProductDto,
+    @Req() req: AuthenticatedAdminRequest,
+  ): Promise<Product> {
+    return this.productsService.createProduct(dto, extractAdminActor(req));
   }
 
   @Patch('products/:id')
   updateProduct(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateProductDto,
+    @Req() req: AuthenticatedAdminRequest,
   ): Promise<Product> {
-    return this.productsService.updateProduct(id, dto);
+    return this.productsService.updateProduct(id, dto, extractAdminActor(req));
   }
 
   @Delete('products/:id')
   deleteProduct(
     @Param('id', ParseIntPipe) id: number,
+    @Req() req: AuthenticatedAdminRequest,
   ): Promise<{ deleted: true; id: number }> {
-    return this.productsService.deleteProduct(id);
+    return this.productsService.deleteProduct(id, extractAdminActor(req));
   }
 
   @Post('categories')
-  createCategory(@Body() dto: CreateCategoryDto): Promise<Category> {
-    return this.categoriesService.createCategory(dto);
+  createCategory(
+    @Body() dto: CreateCategoryDto,
+    @Req() req: AuthenticatedAdminRequest,
+  ): Promise<Category> {
+    return this.categoriesService.createCategory(dto, extractAdminActor(req));
   }
 
   @Patch('categories/:id')
   updateCategory(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateCategoryDto,
+    @Req() req: AuthenticatedAdminRequest,
   ): Promise<Category> {
-    return this.categoriesService.updateCategory(id, dto);
+    return this.categoriesService.updateCategory(
+      id,
+      dto,
+      extractAdminActor(req),
+    );
   }
 
   @Delete('categories/:id')
   deleteCategory(
     @Param('id', ParseIntPipe) id: number,
+    @Req() req: AuthenticatedAdminRequest,
   ): Promise<{ deleted: true; id: number }> {
-    return this.categoriesService.deleteCategory(id);
+    return this.categoriesService.deleteCategory(id, extractAdminActor(req));
   }
 }

@@ -32,8 +32,14 @@ export class OrderItem {
   @Column({ type: 'varchar', length: 200 })
   productName: string;
 
+  @Column({ type: 'varchar', length: 60, nullable: true })
+  unitNote: string | null;
+
   @Column({ type: 'int' })
   quantity: number;
+
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  lineNote: string | null;
 
   @Column({
     type: 'decimal',

@@ -4,10 +4,12 @@ import {
   ArrayMinSize,
   IsArray,
   IsBoolean,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -356,4 +358,54 @@ export class UpdateSiteSettingsDto {
   @ValidateNested({ each: true })
   @Type(() => TetWishDto)
   tetWishes?: TetWishDto[];
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'Phí giao hàng phải là số nguyên VND.' })
+  @Min(0, { message: 'Phí giao hàng không được âm.' })
+  @Max(200000, { message: 'Phí giao hàng tối đa 200.000đ.' })
+  shippingFee?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'Thời hạn thanh toán phải là số nguyên phút.' })
+  @Min(5, { message: 'Thời hạn thanh toán tối thiểu 5 phút.' })
+  @Max(30, { message: 'Thời hạn thanh toán tối đa 30 phút.' })
+  paymentTimeoutMinutes?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(120)
+  @IsString({ each: true })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    each: true,
+    message: 'Ngày nghỉ giao hàng phải có định dạng YYYY-MM-DD.',
+  })
+  blockedDeliveryDates?: string[];
+}
+
+export class UpdateOperationalSettingsDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'Phí giao hàng phải là số nguyên VND.' })
+  @Min(0, { message: 'Phí giao hàng không được âm.' })
+  @Max(200000, { message: 'Phí giao hàng tối đa 200.000đ.' })
+  shippingFee?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'Thời hạn thanh toán phải là số nguyên phút.' })
+  @Min(5, { message: 'Thời hạn thanh toán tối thiểu 5 phút.' })
+  @Max(30, { message: 'Thời hạn thanh toán tối đa 30 phút.' })
+  paymentTimeoutMinutes?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(120)
+  @IsString({ each: true })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    each: true,
+    message: 'Ngày nghỉ giao hàng phải có định dạng YYYY-MM-DD.',
+  })
+  blockedDeliveryDates?: string[];
 }

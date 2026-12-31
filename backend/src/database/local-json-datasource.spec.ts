@@ -3,8 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DataSource } from 'typeorm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { AdminAuthService } from '../admin/admin-auth.service.js';
-import { Admin } from '../admin/entities/admin.entity.js';
 import { CategoriesService } from '../categories/categories.service.js';
 import { Category } from '../categories/entities/category.entity.js';
 import { OrdersService } from '../orders/orders.service.js';
@@ -23,8 +21,6 @@ describe('LocalJsonDataSource offline fallback end-to-end', () => {
     tempDir = await mkdtemp(join(tmpdir(), 'omnishop-local-store-'));
     localDs = new LocalJsonDataSource(join(tempDir, 'local-store.json'));
     await localDs.initialize();
-    delete process.env.ADMIN_USERNAME;
-    delete process.env.ADMIN_PASSWORD;
   });
 
   afterEach(async () => {
@@ -32,7 +28,7 @@ describe('LocalJsonDataSource offline fallback end-to-end', () => {
     await rm(tempDir, { recursive: true, force: true });
   });
 
-  it('seeds categories, products, admin (Admin@123456), and storefront settings and supports full CRUD + Orders', async () => {
+  it('seeds categories, products, and storefront settings and supports full CRUD + Orders', async () => {
     const asTypeOrmDs = localDs as unknown as DataSource;
     await runSeed(asTypeOrmDs);
 
@@ -47,9 +43,6 @@ describe('LocalJsonDataSource offline fallback end-to-end', () => {
     const settingsService = new SettingsService(
       localDs.getRepository(SiteSetting) as never,
     );
-    const authService = new AdminAuthService(
-      localDs.getRepository(Admin) as never,
-    );
     const ordersService = new OrdersService(asTypeOrmDs);
 
     const categories = await categoriesService.findAll();
@@ -59,24 +52,13 @@ describe('LocalJsonDataSource offline fallback end-to-end', () => {
     expect(products).toHaveLength(8);
     expect(products[0].category?.name).toBeTruthy();
 
-    // Admin login with unified default password Admin@123456
-    const loginRes = await authService.login({
-      username: 'admin',
-      password: 'Admin@123456',
-    });
-    expect(loginRes.username).toBe('admin');
-    expect(authService.getSessionStatus(loginRes.token)).toEqual({
-      authenticated: true,
-      username: 'admin',
-    });
-
     // Update storefront settings and reload from disk
     const currentSettings = await settingsService.getStorefrontSettings();
     const updatedSettings = await settingsService.updateStorefrontSettings({
       ...currentSettings,
-      brandName: 'Ước Lễ Phố Cổ',
+      brandName: 'LENA LE',
     });
-    expect(updatedSettings.brandName).toBe('Ước Lễ Phố Cổ');
+    expect(updatedSettings.brandName).toBe('LENA LE');
 
     // Toggle product out-of-stock & create order on available product
     const toggled = await productsService.updateProduct(products[1].id, {
@@ -88,7 +70,7 @@ describe('LocalJsonDataSource offline fallback end-to-end', () => {
       customerName: 'Nguyễn Minh Quân',
       customerPhone: '0912345678',
       shippingAddress: '45 Bà Triệu, Hoàn Kiếm, Hà Nội',
-      contactChannel: 'ZALO',
+      contactChannel: 'DIRECT',
       items: [{ productId: products[0].id, quantity: 2 }],
     });
     expect(order.orderCode).toMatch(/^DH-\d{8}-01-[A-Z0-9]{3}$/);

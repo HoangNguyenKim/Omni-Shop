@@ -1,10 +1,10 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
-import bcrypt from 'bcryptjs';
 import { existsSync } from 'node:fs';
 import { DataSource } from 'typeorm';
-import { Admin } from './admin/entities/admin.entity.js';
 import { Category } from './categories/entities/category.entity.js';
+import { validateOperationalEnv } from './common/env-config.util.js';
 import { SQLITE_DB_PATH } from './common/paths.js';
+import { ALL_ENTITIES, ensureCustomDatabaseIndexes } from './database/database.module.js';
 import { OrderItem } from './orders/entities/order-item.entity.js';
 import { Order } from './orders/entities/order.entity.js';
 import { Product } from './products/entities/product.entity.js';
@@ -37,7 +37,7 @@ export const INITIAL_CATEGORIES = [
 export const INITIAL_PRODUCTS = [
   {
     categorySlug: 'gio-cha-gia-truyen',
-    name: 'Giò lụa lá chuối Ước Lễ',
+    name: 'Giò lụa LENA LE',
     slug: 'gio-lua-la-chuoi',
     badgeText: 'Bán chạy',
     description:
@@ -226,7 +226,7 @@ async function tryMigrateFromLegacySqlite(
       type: 'better-sqlite3',
       database: legacyPath,
       readonly: true,
-      entities: [Category, Product, Order, OrderItem, Admin, SiteSetting],
+      entities: [Category, Product, Order, OrderItem, SiteSetting],
       synchronize: false,
     });
     await legacyDs.initialize();
@@ -241,9 +241,6 @@ async function tryMigrateFromLegacySqlite(
     const products = await legacyDs
       .getRepository(Product)
       .find({ order: { id: 'ASC' } });
-    const admins = await legacyDs
-      .getRepository(Admin)
-      .find({ order: { id: 'ASC' } });
     const settings = await legacyDs
       .getRepository(SiteSetting)
       .find({ order: { id: 'ASC' } });
@@ -257,7 +254,6 @@ async function tryMigrateFromLegacySqlite(
     await pgDataSource.transaction(async (manager) => {
       if (categories.length > 0) await manager.save(Category, categories);
       if (products.length > 0) await manager.save(Product, products);
-      if (admins.length > 0) await manager.save(Admin, admins);
       if (settings.length > 0) await manager.save(SiteSetting, settings);
       if (orders.length > 0) await manager.save(Order, orders);
       if (orderItems.length > 0) await manager.save(OrderItem, orderItems);
@@ -265,7 +261,6 @@ async function tryMigrateFromLegacySqlite(
       const tables = [
         'Categories',
         'Products',
-        'Admins',
         'SiteSettings',
         'Orders',
         'OrderItems',
@@ -297,8 +292,9 @@ async function tryMigrateFromLegacySqlite(
 export async function runSeed(dataSource: DataSource): Promise<void> {
   const categoryRepo = dataSource.getRepository(Category);
   const productRepo = dataSource.getRepository(Product);
-  const adminRepo = dataSource.getRepository(Admin);
   const settingRepo = dataSource.getRepository(SiteSetting);
+
+  await ensureCustomDatabaseIndexes(dataSource);
 
   let existingCategories = await categoryRepo.count();
   if (existingCategories === 0) {
@@ -322,6 +318,7 @@ export async function runSeed(dataSource: DataSource): Promise<void> {
       savedCategories.set(saved.slug, saved);
     }
 
+    let sortIdx = 1;
     for (const prodData of INITIAL_PRODUCTS) {
       const category = savedCategories.get(prodData.categorySlug);
       if (!category) continue;
@@ -337,10 +334,12 @@ export async function runSeed(dataSource: DataSource): Promise<void> {
         dippingNote: prodData.dippingNote,
         storageNote: prodData.storageNote,
         weightOrUnit: prodData.weightOrUnit,
+        unitNote: prodData.weightOrUnit.slice(0, 60),
         price: prodData.price,
         imageUrl: prodData.imageUrl,
         isAvailable: prodData.isAvailable,
         isFeatured: prodData.isFeatured,
+        sortOrder: sortIdx++,
       });
       await productRepo.save(product);
     }
@@ -351,27 +350,32 @@ export async function runSeed(dataSource: DataSource): Promise<void> {
       const existingProd = await productRepo.findOne({
         where: { slug: prodData.slug },
       });
-      if (existingProd && existingProd.badgeText === null) {
-        existingProd.badgeText = prodData.badgeText;
-        await productRepo.save(existingProd);
+      if (existingProd) {
+        let changed = false;
+        if (existingProd.badgeText === null) {
+          existingProd.badgeText = prodData.badgeText;
+          changed = true;
+        }
+        if (existingProd.unitNote === null && existingProd.weightOrUnit) {
+          existingProd.unitNote = existingProd.weightOrUnit.slice(0, 60);
+          changed = true;
+        }
+        if (changed) {
+          await productRepo.save(existingProd);
+        }
       }
     }
   }
 
-  const adminCount = await adminRepo.count();
-  if (adminCount === 0) {
-    const adminUsername = (process.env.ADMIN_USERNAME || 'admin').trim();
-    const adminPassword = process.env.ADMIN_PASSWORD || 'Admin@123456';
-    const passwordHash = await bcrypt.hash(adminPassword, 12);
-
-    const admin = adminRepo.create({
-      username: adminUsername,
-      passwordHash,
-      failedAttempts: 0,
-      lockedUntil: null,
-    });
-    await adminRepo.save(admin);
-    logger.log(`Đã khởi tạo tài khoản quản trị mặc định: "${adminUsername}"`);
+  // AUTH-01/AUTH-11/CFG-06: Không tạo tài khoản mật khẩu mặc định; kiểm tra biến môi trường vận hành
+  const envCheck = validateOperationalEnv(true);
+  if (!envCheck.valid) {
+    logger.error(
+      `Thiếu biến môi trường vận hành bắt buộc: ${envCheck.missing.join(', ')}. Vui lòng cấu hình trong .env trước khi đăng nhập / chạy production.`,
+    );
+  }
+  for (const warn of envCheck.warnings) {
+    logger.warn(warn);
   }
 
   const existingStorefront = await settingRepo.findOne({
@@ -428,7 +432,7 @@ if (isMainModule) {
       database: process.env.DB_NAME ?? 'omnishop',
       ssl:
         process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
-      entities: [Category, Product, Order, OrderItem, Admin, SiteSetting],
+      entities: ALL_ENTITIES,
       synchronize: true,
     });
     await ds.initialize();
@@ -438,7 +442,7 @@ if (isMainModule) {
     const ds = new DataSource({
       type: 'better-sqlite3',
       database: process.env.DB_PATH?.trim() || SQLITE_DB_PATH,
-      entities: [Category, Product, Order, OrderItem, Admin, SiteSetting],
+      entities: ALL_ENTITIES,
       synchronize: true,
       enableWAL: true,
     });
@@ -453,7 +457,7 @@ if (isMainModule) {
       username: process.env.DB_USERNAME ?? 'sa',
       password: process.env.DB_PASSWORD ?? '',
       database: process.env.DB_NAME ?? 'OmniShopSpecialty',
-      entities: [Category, Product, Order, OrderItem, Admin, SiteSetting],
+      entities: ALL_ENTITIES,
       synchronize: true,
       options: {
         encrypt: process.env.DB_ENCRYPT === 'true',

@@ -1,147 +1,666 @@
 import {
-  BadRequestException,
   HttpException,
   HttpStatus,
   Injectable,
+  Optional,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import bcrypt from 'bcryptjs';
-import { Repository } from 'typeorm';
+import { randomInt } from 'node:crypto';
+import { DataSource, MoreThanOrEqual } from 'typeorm';
+import { AuditService } from '../audit/audit.service.js';
 import {
-  AdminLoginDto,
-  ChangeAdminPasswordDto,
-} from './dto/admin-auth.dto.js';
-import { Admin } from './entities/admin.entity.js';
+  findAdminByPhone,
+  getTrustedEmailsFromEnv,
+  normalizeVietnamesePhone,
+} from '../common/env-config.util.js';
+import { MailService } from '../mail/mail.service.js';
+import { AdminSession } from './entities/admin-session.entity.js';
+import { OtpCode } from './entities/otp-code.entity.js';
+import { RequestAdminOtpDto, VerifyAdminOtpDto } from './dto/admin-auth.dto.js';
 import {
-  getJwtSecret,
-  signAdminToken,
-  verifyAdminToken,
+  ADMIN_SESSION_IDLE_MS,
+  ADMIN_SESSION_MAX_MS,
+  type AdminSessionPayload,
+  generateRawSessionToken,
+  hashSecretValue,
+  timingSafeEqualHex,
 } from './token.util.js';
 
-const MAX_FAILED_ATTEMPTS = 5;
-const LOCKOUT_DURATION_MS = 15 * 60 * 1000;
-// Hash giả lập để chống dò tên đăng nhập qua chênh lệch thời gian (timing attack)
-const DUMMY_BCRYPT_HASH =
-  '$2b$12$KIXQ9Y1u1n4J8z0Z3v8X4eG7S1q5v4Y3W2u1t0r9e8w7q6p5o4n3m';
+export const OTP_TTL_MS = 5 * 60 * 1000; // 5 phút (AUTH-04)
+export const OTP_COOLDOWN_MS = 60 * 1000; // 60 giây (AUTH-07)
+export const MAX_OTP_PER_HOUR_PER_PHONE = 5; // (AUTH-07)
+export const MAX_OTP_PER_HOUR_PER_IP = 20; // (AUTH-07)
+export const MAX_WRONG_ATTEMPTS_PER_OTP = 5; // (AUTH-07)
+export const MAX_WRONG_ATTEMPTS_15M_PER_PHONE = 10; // (AUTH-07)
+export const WRONG_ATTEMPTS_WINDOW_MS = 15 * 60 * 1000; // 15 phút (AUTH-07)
+
+export interface RequestMeta {
+  ip?: string | null;
+  userAgent?: string | null;
+}
 
 @Injectable()
 export class AdminAuthService {
+  // Tuần tự hoá theo SĐT trong cùng process (kết hợp advisory lock PostgreSQL ở DB — CONC-13)
+  private readonly phoneLocks = new Map<string, Promise<unknown>>();
+
   constructor(
-    @InjectRepository(Admin)
-    private readonly adminRepo: Repository<Admin>,
+    private readonly dataSource: DataSource,
+    private readonly mailService: MailService,
+    @Optional() private readonly auditService?: AuditService,
   ) {}
 
-  async login(dto: AdminLoginDto): Promise<{ token: string; username: string }> {
-    const normalizedUsername = dto.username.trim();
-    const admin = await this.adminRepo.findOne({
-      where: { username: normalizedUsername },
-    });
-
-    if (!admin) {
-      await bcrypt.compare(dto.password, DUMMY_BCRYPT_HASH);
-      throw new UnauthorizedException(
-        'Tên đăng nhập hoặc mật khẩu không chính xác.',
-      );
-    }
-
-    const now = Date.now();
-    if (admin.lockedUntil && admin.lockedUntil.getTime() > now) {
-      const remainingMinutes = Math.max(
-        1,
-        Math.ceil((admin.lockedUntil.getTime() - now) / 60000),
-      );
-      throw new HttpException(
-        `Tài khoản đang tạm khóa chống dò mật khẩu. Vui lòng thử lại sau ${remainingMinutes} phút.`,
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
-
-    const passwordMatched = await bcrypt.compare(
-      dto.password,
-      admin.passwordHash,
+  private runSerializedByPhone<T>(
+    phone: string,
+    task: () => Promise<T>,
+  ): Promise<T> {
+    const prev = this.phoneLocks.get(phone) ?? Promise.resolve();
+    const next = prev.then(task, task);
+    const cleanup = next.then(
+      () => undefined,
+      () => undefined,
     );
-
-    if (!passwordMatched) {
-      const previousFailures =
-        admin.lockedUntil && admin.lockedUntil.getTime() <= now
-          ? 0
-          : admin.failedAttempts;
-      const nextFailures = previousFailures + 1;
-      admin.failedAttempts = nextFailures;
-
-      if (nextFailures >= MAX_FAILED_ATTEMPTS) {
-        admin.lockedUntil = new Date(now + LOCKOUT_DURATION_MS);
-        await this.adminRepo.save(admin);
-        throw new HttpException(
-          'Nhập sai mật khẩu 5 lần liên tiếp. Tài khoản đã tạm khóa 15 phút để bảo vệ an toàn.',
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
+    this.phoneLocks.set(phone, cleanup);
+    void cleanup.finally(() => {
+      if (this.phoneLocks.get(phone) === cleanup) {
+        this.phoneLocks.delete(phone);
       }
-
-      admin.lockedUntil = null;
-      await this.adminRepo.save(admin);
-      throw new UnauthorizedException(
-        'Tên đăng nhập hoặc mật khẩu không chính xác.',
-      );
-    }
-
-    if (admin.failedAttempts !== 0 || admin.lockedUntil !== null) {
-      admin.failedAttempts = 0;
-      admin.lockedUntil = null;
-      await this.adminRepo.save(admin);
-    }
-
-    const token = signAdminToken(
-      { sub: admin.id, username: admin.username },
-      getJwtSecret(),
-    );
-
-    return { token, username: admin.username };
+    });
+    return next;
   }
 
-  getSessionStatus(
-    token: string | undefined,
-  ): { authenticated: true; username: string } | { authenticated: false } {
-    const payload = verifyAdminToken(token, getJwtSecret());
+  private async acquirePhoneAdvisoryLock(
+    manager: DataSource['manager'],
+    phone: string,
+  ): Promise<void> {
+    if (this.dataSource.options?.type === 'postgres') {
+      await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+        `otp:${phone}`,
+      ]);
+    }
+  }
+
+  /**
+   * Bước 1 đăng nhập admin: kiểm tra SĐT thuộc ADMIN_USERS và gửi OTP 6 số tới toàn bộ TRUSTED_EMAILS.
+   * (AUTH-01..07, AUTH-11, AUTH-13, MAIL-02, MAIL-06, CONC-13, EDGE-49..56, EDGE-85)
+   */
+  async requestOtp(
+    dto: RequestAdminOtpDto,
+    meta: RequestMeta = {},
+    now = new Date(),
+  ): Promise<{ sent: true; expiresInSeconds: number; cooldownSeconds: number }> {
+    const normalizedPhone = normalizeVietnamesePhone(dto.phone);
+    const adminEntry = normalizedPhone ? findAdminByPhone(normalizedPhone) : null;
+
+    if (!normalizedPhone || !adminEntry) {
+      await this.auditService?.record({
+        actor: {
+          name: 'Không xác định',
+          phone: normalizedPhone ?? dto.phone.trim().slice(0, 25),
+          ip: meta.ip,
+          userAgent: meta.userAgent,
+        },
+        action: 'ADMIN_LOGIN_FAILED',
+        entityType: 'AdminAuth',
+        note: 'Số điện thoại không có trong ADMIN_USERS (không gửi OTP).',
+      });
+      throw new UnauthorizedException(
+        'Số điện thoại không được phép đăng nhập.',
+      );
+    }
+
+    const trustedEmails = getTrustedEmailsFromEnv();
+    if (trustedEmails.length === 0) {
+      await this.auditService?.record({
+        actor: {
+          name: adminEntry.name,
+          phone: adminEntry.phone,
+          ip: meta.ip,
+          userAgent: meta.userAgent,
+        },
+        action: 'OTP_SEND_FAILED',
+        entityType: 'AdminAuth',
+        note: 'TRUSTED_EMAILS rỗng hoặc không hợp lệ.',
+      });
+      throw new ServiceUnavailableException(
+        'Không gửi được mã, vui lòng thử lại sau.',
+      );
+    }
+
+    // Tạo OTP nguyên tử trong transaction DB trước, rồi gửi SMTP bên ngoài transaction (CONC-13, CONC-17)
+    const { otpId, plainOtp } = await this.runSerializedByPhone(
+      adminEntry.phone,
+      () =>
+        this.dataSource.transaction(async (manager) => {
+          await this.acquirePhoneAdvisoryLock(manager, adminEntry.phone);
+          const otpRepo = manager.getRepository(OtpCode);
+
+          const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+          const fifteenMinAgo = new Date(
+            now.getTime() - WRONG_ATTEMPTS_WINDOW_MS,
+          );
+
+          // Kiểm tra khoá tạm 15 phút nếu đã nhập sai >= 10 lần trong 15 phút
+          const recentForLockout = await otpRepo.find({
+            where: {
+              phone: adminEntry.phone,
+              createdAt: MoreThanOrEqual(fifteenMinAgo),
+            },
+          });
+          const totalWrong15m = recentForLockout.reduce(
+            (sum, item) => sum + item.attempts,
+            0,
+          );
+          if (totalWrong15m >= MAX_WRONG_ATTEMPTS_15M_PER_PHONE) {
+            throw new HttpException(
+              'Số điện thoại đang tạm khoá 15 phút do nhập sai OTP quá nhiều lần. Vui lòng thử lại sau.',
+              HttpStatus.TOO_MANY_REQUESTS,
+            );
+          }
+
+          // Giới hạn 20 lần gửi/giờ/IP
+          if (meta.ip) {
+            const ipHourlyCount = await otpRepo.count({
+              where: {
+                requestIp: meta.ip,
+                createdAt: MoreThanOrEqual(oneHourAgo),
+              },
+            });
+            if (ipHourlyCount >= MAX_OTP_PER_HOUR_PER_IP) {
+              throw new HttpException(
+                'Địa chỉ mạng này đã yêu cầu mã OTP quá giới hạn cho phép (20 lần/giờ). Vui lòng thử lại sau.',
+                HttpStatus.TOO_MANY_REQUESTS,
+              );
+            }
+          }
+
+          // Giới hạn 5 lần gửi/giờ/SĐT
+          const phoneHourlyRows = await otpRepo.find({
+            where: {
+              phone: adminEntry.phone,
+              createdAt: MoreThanOrEqual(oneHourAgo),
+            },
+            order: { createdAt: 'DESC', id: 'DESC' },
+          });
+
+          if (phoneHourlyRows.length >= MAX_OTP_PER_HOUR_PER_PHONE) {
+            throw new HttpException(
+              'Bạn đã yêu cầu mã OTP quá 5 lần trong 1 giờ. Vui lòng thử lại sau.',
+              HttpStatus.TOO_MANY_REQUESTS,
+            );
+          }
+
+          // Kiểm tra cooldown 60 giây
+          const latestOtp = phoneHourlyRows[0];
+          if (latestOtp) {
+            const elapsedMs = now.getTime() - latestOtp.createdAt.getTime();
+            if (elapsedMs < OTP_COOLDOWN_MS) {
+              const remainingSec = Math.max(
+                1,
+                Math.ceil((OTP_COOLDOWN_MS - elapsedMs) / 1000),
+              );
+              throw new HttpException(
+                `Vui lòng chờ ${remainingSec} giây trước khi yêu cầu gửi lại mã OTP.`,
+                HttpStatus.TOO_MANY_REQUESTS,
+              );
+            }
+          }
+
+          // Vô hiệu mọi mã OTP cũ chưa dùng của SĐT này (mỗi SĐT chỉ có 1 OTP hiệu lực — AUTH-04)
+          await otpRepo
+            .createQueryBuilder()
+            .update(OtpCode)
+            .set({ consumedAt: now })
+            .where('phone = :phone AND consumedAt IS NULL', {
+              phone: adminEntry.phone,
+            })
+            .execute();
+
+          const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+          const codeHash = hashSecretValue(`${adminEntry.phone}:${code}`, 'otp');
+          const expiresAt = new Date(now.getTime() + OTP_TTL_MS);
+
+          const created = otpRepo.create({
+            phone: adminEntry.phone,
+            codeHash,
+            expiresAt,
+            attempts: 0,
+            consumedAt: null,
+            createdAt: now,
+            requestIp: meta.ip ? meta.ip.slice(0, 64) : null,
+          });
+          const saved = await otpRepo.save(created);
+          return { otpId: saved.id, plainOtp: code };
+        }),
+    );
+
+    // Gửi email OTP ra ngoài transaction (CONC-17)
+    try {
+      await this.mailService.sendAdminOtpEmail({
+        adminName: adminEntry.name,
+        adminPhone: adminEntry.phone,
+        otpCode: plainOtp,
+        expiresMinutes: Math.round(OTP_TTL_MS / 60000),
+        ip: meta.ip,
+        requestedAt: now,
+      });
+
+      await this.auditService?.record({
+        actor: {
+          name: adminEntry.name,
+          phone: adminEntry.phone,
+          ip: meta.ip,
+          userAgent: meta.userAgent,
+        },
+        action: 'OTP_SENT',
+        entityType: 'AdminAuth',
+        entityId: otpId,
+        note: `Đã gửi OTP tới ${trustedEmails.length} email tin cậy.`,
+      });
+
+      return {
+        sent: true,
+        expiresInSeconds: Math.round(OTP_TTL_MS / 1000),
+        cooldownSeconds: Math.round(OTP_COOLDOWN_MS / 1000),
+      };
+    } catch (err) {
+      // Nếu gửi email thất bại: vô hiệu OTP vừa tạo để không lộ/tồn đọng (MAIL-06, EDGE-50)
+      await this.dataSource
+        .getRepository(OtpCode)
+        .update({ id: otpId }, { consumedAt: new Date() })
+        .catch(() => undefined);
+
+      await this.auditService?.record({
+        actor: {
+          name: adminEntry.name,
+          phone: adminEntry.phone,
+          ip: meta.ip,
+          userAgent: meta.userAgent,
+        },
+        action: 'OTP_SEND_FAILED',
+        entityType: 'AdminAuth',
+        entityId: otpId,
+        note: 'Gửi email OTP thất bại (SMTP).',
+      });
+
+      throw err;
+    }
+  }
+
+  /**
+   * Bước 2 đăng nhập admin: xác thực OTP 6 số nguyên tử và tạo phiên làm việc (cookie HttpOnly).
+   * (AUTH-04..08, AUTH-13, CONC-13, EDGE-51..55, EDGE-86)
+   */
+  async verifyOtp(
+    dto: VerifyAdminOtpDto,
+    meta: RequestMeta = {},
+    now = new Date(),
+  ): Promise<{ rawToken: string; admin: { phone: string; name: string } }> {
+    const normalizedPhone = normalizeVietnamesePhone(dto.phone);
+    const adminEntry = normalizedPhone ? findAdminByPhone(normalizedPhone) : null;
+
+    if (!normalizedPhone || !adminEntry) {
+      await this.auditService?.record({
+        actor: {
+          name: 'Không xác định',
+          phone: normalizedPhone ?? dto.phone.trim().slice(0, 25),
+          ip: meta.ip,
+          userAgent: meta.userAgent,
+        },
+        action: 'ADMIN_LOGIN_FAILED',
+        entityType: 'AdminAuth',
+        note: 'Xác thực OTP từ SĐT không hợp lệ.',
+      });
+      throw new UnauthorizedException('Mã OTP không đúng.');
+    }
+
+    const txResult = await this.runSerializedByPhone(adminEntry.phone, () =>
+      this.dataSource.transaction(
+        async (
+          manager,
+        ): Promise<
+          | {
+              ok: true;
+              rawToken: string;
+              admin: { phone: string; name: string };
+            }
+          | { ok: false; httpStatus: number; message: string }
+        > => {
+          await this.acquirePhoneAdvisoryLock(manager, adminEntry.phone);
+          const otpRepo = manager.getRepository(OtpCode);
+          const sessionRepo = manager.getRepository(AdminSession);
+
+          // Kiểm tra khoá tạm 15 phút nếu sai >= 10 lần/15 phút/SĐT (AUTH-07, EDGE-55)
+          const fifteenMinAgo = new Date(
+            now.getTime() - WRONG_ATTEMPTS_WINDOW_MS,
+          );
+          const recentOtps = await otpRepo.find({
+            where: {
+              phone: adminEntry.phone,
+              createdAt: MoreThanOrEqual(fifteenMinAgo),
+            },
+            order: { createdAt: 'DESC', id: 'DESC' },
+          });
+          const totalWrong15m = recentOtps.reduce(
+            (sum, item) => sum + item.attempts,
+            0,
+          );
+          if (totalWrong15m >= MAX_WRONG_ATTEMPTS_15M_PER_PHONE) {
+            await this.auditService?.record(
+              {
+                actor: {
+                  name: adminEntry.name,
+                  phone: adminEntry.phone,
+                  ip: meta.ip,
+                  userAgent: meta.userAgent,
+                },
+                action: 'ADMIN_LOGIN_LOCKED',
+                entityType: 'AdminAuth',
+                note: 'Bị khoá 15 phút do nhập sai OTP >= 10 lần.',
+              },
+              manager,
+            );
+            return {
+              ok: false,
+              httpStatus: HttpStatus.TOO_MANY_REQUESTS,
+              message:
+                'Bạn đã nhập sai OTP quá 10 lần trong 15 phút. Tài khoản tạm khoá 15 phút.',
+            };
+          }
+
+          // Tìm OTP đang hiệu lực mới nhất của SĐT
+          const activeOtp = await otpRepo
+            .createQueryBuilder('otp')
+            .where('otp.phone = :phone AND otp.consumedAt IS NULL', {
+              phone: adminEntry.phone,
+            })
+            .orderBy('otp.createdAt', 'DESC')
+            .addOrderBy('otp.id', 'DESC')
+            .getOne();
+
+          if (!activeOtp) {
+            await this.auditService?.record(
+              {
+                actor: {
+                  name: adminEntry.name,
+                  phone: adminEntry.phone,
+                  ip: meta.ip,
+                  userAgent: meta.userAgent,
+                },
+                action: 'OTP_VERIFY_FAILED',
+                entityType: 'AdminAuth',
+                note: 'Không có mã OTP hiệu lực hoặc mã đã được sử dụng.',
+              },
+              manager,
+            );
+            return {
+              ok: false,
+              httpStatus: HttpStatus.UNAUTHORIZED,
+              message:
+                'Mã OTP không đúng hoặc đã hết hạn. Vui lòng yêu cầu mã mới.',
+            };
+          }
+
+          if (activeOtp.expiresAt.getTime() <= now.getTime()) {
+            await otpRepo.update({ id: activeOtp.id }, { consumedAt: now });
+            await this.auditService?.record(
+              {
+                actor: {
+                  name: adminEntry.name,
+                  phone: adminEntry.phone,
+                  ip: meta.ip,
+                  userAgent: meta.userAgent,
+                },
+                action: 'OTP_VERIFY_FAILED',
+                entityType: 'AdminAuth',
+                entityId: activeOtp.id,
+                note: 'Mã OTP đã hết hạn 5 phút.',
+              },
+              manager,
+            );
+            return {
+              ok: false,
+              httpStatus: HttpStatus.UNAUTHORIZED,
+              message: 'Mã OTP đã hết hạn. Vui lòng yêu cầu gửi lại mã mới.',
+            };
+          }
+
+          if (activeOtp.attempts >= MAX_WRONG_ATTEMPTS_PER_OTP) {
+            await otpRepo.update({ id: activeOtp.id }, { consumedAt: now });
+            return {
+              ok: false,
+              httpStatus: HttpStatus.UNAUTHORIZED,
+              message:
+                'Mã OTP đã bị vô hiệu do nhập sai quá 5 lần. Vui lòng yêu cầu mã mới.',
+            };
+          }
+
+          const expectedHash = hashSecretValue(
+            `${adminEntry.phone}:${dto.code.trim()}`,
+            'otp',
+          );
+          const matched = timingSafeEqualHex(expectedHash, activeOtp.codeHash);
+
+          if (!matched) {
+            const nextAttempts = activeOtp.attempts + 1;
+            const invalidateNow = nextAttempts >= MAX_WRONG_ATTEMPTS_PER_OTP;
+            await otpRepo.update(
+              { id: activeOtp.id },
+              {
+                attempts: nextAttempts,
+                consumedAt: invalidateNow ? now : null,
+              },
+            );
+
+            await this.auditService?.record(
+              {
+                actor: {
+                  name: adminEntry.name,
+                  phone: adminEntry.phone,
+                  ip: meta.ip,
+                  userAgent: meta.userAgent,
+                },
+                action: 'OTP_VERIFY_FAILED',
+                entityType: 'AdminAuth',
+                entityId: activeOtp.id,
+                note: `Sai OTP (lần ${nextAttempts}/${MAX_WRONG_ATTEMPTS_PER_OTP}).`,
+              },
+              manager,
+            );
+
+            if (totalWrong15m + 1 >= MAX_WRONG_ATTEMPTS_15M_PER_PHONE) {
+              return {
+                ok: false,
+                httpStatus: HttpStatus.TOO_MANY_REQUESTS,
+                message:
+                  'Bạn đã nhập sai OTP quá 10 lần trong 15 phút. Tài khoản tạm khoá 15 phút.',
+              };
+            }
+
+            // AUTH-06: Sai OTP tuyệt đối không gửi email
+            return {
+              ok: false,
+              httpStatus: HttpStatus.UNAUTHORIZED,
+              message: invalidateNow
+                ? 'Mã OTP không đúng (đã sai 5 lần). Mã đã bị vô hiệu, vui lòng yêu cầu mã mới.'
+                : 'Mã OTP không đúng.',
+            };
+          }
+
+          // Tiêu thụ OTP nguyên tử (compare-and-set — CONC-13, EDGE-86)
+          const consumeResult = await otpRepo
+            .createQueryBuilder()
+            .update(OtpCode)
+            .set({ consumedAt: now })
+            .where(
+              'id = :id AND consumedAt IS NULL AND attempts < :maxAttempts AND expiresAt > :now',
+              {
+                id: activeOtp.id,
+                maxAttempts: MAX_WRONG_ATTEMPTS_PER_OTP,
+                now,
+              },
+            )
+            .execute();
+
+          if (!consumeResult.affected || consumeResult.affected !== 1) {
+            return {
+              ok: false,
+              httpStatus: HttpStatus.UNAUTHORIZED,
+              message: 'Mã OTP không đúng hoặc đã được sử dụng.',
+            };
+          }
+
+          // Tạo phiên làm việc admin trong DB (idle 30 phút, tối đa 12 giờ — AUTH-08)
+          const rawToken = generateRawSessionToken();
+          const tokenHash = hashSecretValue(rawToken, 'session');
+          const session = sessionRepo.create({
+            tokenHash,
+            phone: adminEntry.phone,
+            adminName: adminEntry.name,
+            lastActivityAt: now,
+            expiresAt: new Date(now.getTime() + ADMIN_SESSION_MAX_MS),
+            revokedAt: null,
+            ip: meta.ip ? meta.ip.slice(0, 64) : null,
+            userAgent: meta.userAgent ? meta.userAgent.slice(0, 300) : null,
+          });
+          const savedSession = await sessionRepo.save(session);
+
+          await this.auditService?.record(
+            {
+              actor: {
+                name: adminEntry.name,
+                phone: adminEntry.phone,
+                ip: meta.ip,
+                userAgent: meta.userAgent,
+              },
+              action: 'ADMIN_LOGIN_SUCCESS',
+              entityType: 'AdminSession',
+              entityId: savedSession.id,
+              note: 'Đăng nhập quản trị thành công bằng SĐT + OTP.',
+            },
+            manager,
+          );
+
+          return {
+            ok: true,
+            rawToken,
+            admin: {
+              phone: adminEntry.phone,
+              name: adminEntry.name,
+            },
+          };
+        },
+      ),
+    );
+
+    if (!txResult.ok) {
+      if (txResult.httpStatus === HttpStatus.UNAUTHORIZED) {
+        throw new UnauthorizedException(txResult.message);
+      }
+      throw new HttpException(txResult.message, txResult.httpStatus);
+    }
+
+    return {
+      rawToken: txResult.rawToken,
+      admin: txResult.admin,
+    };
+  }
+
+  /**
+   * Kiểm tra phiên admin từ cookie (AUTH-08, AUTH-09, AUTH-12, EDGE-57, EDGE-59).
+   */
+  async validateSession(
+    rawToken: string | undefined | null,
+    touchActivity = true,
+    now = new Date(),
+  ): Promise<AdminSessionPayload | null> {
+    if (!rawToken || typeof rawToken !== 'string') {
+      return null;
+    }
+
+    const tokenHash = hashSecretValue(rawToken, 'session');
+    const sessionRepo = this.dataSource.getRepository(AdminSession);
+    const session = await sessionRepo.findOne({ where: { tokenHash } });
+    if (!session || session.revokedAt) {
+      return null;
+    }
+
+    // Hết thời hạn tuyệt đối 12 giờ hoặc không thao tác quá 30 phút
+    const idleElapsed = now.getTime() - session.lastActivityAt.getTime();
+    if (
+      now.getTime() >= session.expiresAt.getTime() ||
+      idleElapsed > ADMIN_SESSION_IDLE_MS
+    ) {
+      await sessionRepo.update({ id: session.id }, { revokedAt: now });
+      return null;
+    }
+
+    // AUTH-12: Nếu SĐT bị xoá khỏi ADMIN_USERS → từ chối ngay ở request kế tiếp
+    const adminEntry = findAdminByPhone(session.phone);
+    if (!adminEntry) {
+      await sessionRepo.update({ id: session.id }, { revokedAt: now });
+      return null;
+    }
+
+    if (touchActivity) {
+      await sessionRepo.update({ id: session.id }, { lastActivityAt: now });
+    }
+
+    return {
+      sessionId: session.id,
+      phone: adminEntry.phone,
+      name: adminEntry.name,
+    };
+  }
+
+  async getSessionStatus(
+    rawToken: string | undefined,
+    now = new Date(),
+  ): Promise<
+    | { authenticated: true; phone: string; name: string }
+    | { authenticated: false }
+  > {
+    const payload = await this.validateSession(rawToken, false, now);
     if (!payload) {
       return { authenticated: false };
     }
-    return { authenticated: true, username: payload.username };
+    return {
+      authenticated: true,
+      phone: payload.phone,
+      name: payload.name,
+    };
   }
 
-  async changePassword(
-    adminId: number,
-    dto: ChangeAdminPasswordDto,
-  ): Promise<{ token: string; username: string }> {
-    const admin = await this.adminRepo.findOne({ where: { id: adminId } });
-    if (!admin) {
-      throw new UnauthorizedException('Không tìm thấy tài khoản quản trị.');
+  /**
+   * Đăng xuất: thu hồi phiên & ghi audit (AUTH-14).
+   */
+  async logout(
+    rawToken: string | undefined,
+    meta: RequestMeta = {},
+    now = new Date(),
+  ): Promise<void> {
+    if (!rawToken) return;
+    const tokenHash = hashSecretValue(rawToken, 'session');
+    const sessionRepo = this.dataSource.getRepository(AdminSession);
+    const session = await sessionRepo.findOne({ where: { tokenHash } });
+    if (!session) return;
+
+    if (!session.revokedAt) {
+      await sessionRepo.update({ id: session.id }, { revokedAt: now });
     }
 
-    const currentValid = await bcrypt.compare(
-      dto.currentPassword,
-      admin.passwordHash,
-    );
-    if (!currentValid) {
-      throw new BadRequestException('Mật khẩu hiện tại không chính xác.');
-    }
-
-    if (dto.currentPassword === dto.newPassword) {
-      throw new BadRequestException(
-        'Mật khẩu mới cần khác với mật khẩu hiện tại.',
-      );
-    }
-
-    admin.passwordHash = await bcrypt.hash(dto.newPassword, 12);
-    admin.failedAttempts = 0;
-    admin.lockedUntil = null;
-    await this.adminRepo.save(admin);
-
-    const token = signAdminToken(
-      { sub: admin.id, username: admin.username },
-      getJwtSecret(),
-    );
-    return { token, username: admin.username };
+    await this.auditService?.record({
+      actor: {
+        name: session.adminName,
+        phone: session.phone,
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+      },
+      action: 'ADMIN_LOGOUT',
+      entityType: 'AdminSession',
+      entityId: session.id,
+      note: 'Đăng xuất phiên quản trị.',
+    });
   }
 }

@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:16-alpine
     container_name: omnishop-postgres
     restart: unless-stopped
     environment:
@@ -56,10 +56,23 @@ services:
       DB_STRICT: "true"
       LEGACY_SQLITE_PATH: /app/data/omnishop.sqlite
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
-      COOKIE_SECURE: ${COOKIE_SECURE:-false}
-      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@123456}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      APP_BASE_URL: ${APP_BASE_URL:-https://omnishop.vn}
       JWT_SECRET: ${JWT_SECRET:-omnishop_change_this_secret_key_2026}
+      ADMIN_USERS: ${ADMIN_USERS:-}
+      TRUSTED_EMAILS: ${TRUSTED_EMAILS:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-sepay}
+      SEPAY_API_KEY: ${SEPAY_API_KEY:-}
+      PAYMENT_BANK_CODE: ${PAYMENT_BANK_CODE:-}
+      PAYMENT_BANK_NAME: ${PAYMENT_BANK_NAME:-}
+      PAYMENT_ACCOUNT_NUMBER: ${PAYMENT_ACCOUNT_NUMBER:-}
+      PAYMENT_ACCOUNT_NAME: ${PAYMENT_ACCOUNT_NAME:-}
     volumes:
       - omnishop_sqlite_data:/app/data:ro
       - omnishop_uploads:/app/uploads

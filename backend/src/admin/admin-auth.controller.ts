@@ -4,26 +4,21 @@ import {
   Get,
   HttpCode,
   HttpStatus,
-  Patch,
   Post,
   Req,
   Res,
-  UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { CookieOptions, Request, Response } from 'express';
 import { AdminAuthService } from './admin-auth.service.js';
 import {
-  AdminLoginDto,
-  ChangeAdminPasswordDto,
+  RequestAdminOtpDto,
+  VerifyAdminOtpDto,
 } from './dto/admin-auth.dto.js';
-import {
-  AdminAuthGuard,
-  type AuthenticatedAdminRequest,
-} from './guards/admin-auth.guard.js';
+import { extractRequestIp } from './guards/admin-auth.guard.js';
 import {
   ADMIN_COOKIE_NAME,
-  ADMIN_TOKEN_TTL_MS,
+  ADMIN_SESSION_MAX_MS,
   extractCookieValue,
 } from './token.util.js';
 
@@ -38,7 +33,7 @@ function buildAdminCookieOptions(): CookieOptions {
     httpOnly: true,
     sameSite: 'strict',
     secure: isSecureCookieEnabled(),
-    maxAge: ADMIN_TOKEN_TTL_MS,
+    maxAge: ADMIN_SESSION_MAX_MS,
     path: '/',
   };
 }
@@ -47,21 +42,56 @@ function buildAdminCookieOptions(): CookieOptions {
 export class AdminAuthController {
   constructor(private readonly adminAuthService: AdminAuthService) {}
 
-  @Post('login')
+  @Post('request-otp')
   @HttpCode(HttpStatus.OK)
-  @Throttle({ default: { ttl: 900000, limit: 5 } })
-  async login(
-    @Body() dto: AdminLoginDto,
+  @Throttle({ default: { ttl: 3600000, limit: 20 } })
+  async requestOtp(@Body() dto: RequestAdminOtpDto, @Req() req: Request) {
+    return this.adminAuthService.requestOtp(dto, {
+      ip: extractRequestIp(req),
+      userAgent:
+        typeof req.headers['user-agent'] === 'string'
+          ? req.headers['user-agent']
+          : null,
+    });
+  }
+
+  @Post('verify-otp')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { ttl: 900000, limit: 20 } })
+  async verifyOtp(
+    @Body() dto: VerifyAdminOtpDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { token, username } = await this.adminAuthService.login(dto);
-    res.cookie(ADMIN_COOKIE_NAME, token, buildAdminCookieOptions());
-    return { username };
+    const { rawToken, admin } = await this.adminAuthService.verifyOtp(dto, {
+      ip: extractRequestIp(req),
+      userAgent:
+        typeof req.headers['user-agent'] === 'string'
+          ? req.headers['user-agent']
+          : null,
+    });
+    res.cookie(ADMIN_COOKIE_NAME, rawToken, buildAdminCookieOptions());
+    return admin;
   }
 
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  logout(@Res({ passthrough: true }) res: Response) {
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const cookiesRecord = req.cookies as
+      | Record<string, string | undefined>
+      | undefined;
+    const token =
+      cookiesRecord?.[ADMIN_COOKIE_NAME] ??
+      extractCookieValue(req.headers?.cookie, ADMIN_COOKIE_NAME);
+
+    await this.adminAuthService.logout(token, {
+      ip: extractRequestIp(req),
+      userAgent:
+        typeof req.headers['user-agent'] === 'string'
+          ? req.headers['user-agent']
+          : null,
+    });
+
     res.clearCookie(ADMIN_COOKIE_NAME, {
       httpOnly: true,
       sameSite: 'strict',
@@ -74,25 +104,12 @@ export class AdminAuthController {
   @Get('me')
   @HttpCode(HttpStatus.OK)
   me(@Req() req: Request) {
-    const cookiesRecord = req.cookies as Record<string, string | undefined> | undefined;
+    const cookiesRecord = req.cookies as
+      | Record<string, string | undefined>
+      | undefined;
     const token =
       cookiesRecord?.[ADMIN_COOKIE_NAME] ??
       extractCookieValue(req.headers?.cookie, ADMIN_COOKIE_NAME);
     return this.adminAuthService.getSessionStatus(token);
-  }
-
-  @Patch('password')
-  @UseGuards(AdminAuthGuard)
-  async changePassword(
-    @Req() req: AuthenticatedAdminRequest,
-    @Body() dto: ChangeAdminPasswordDto,
-    @Res({ passthrough: true }) res: Response,
-  ) {
-    const { token, username } = await this.adminAuthService.changePassword(
-      req.admin!.sub,
-      dto,
-    );
-    res.cookie(ADMIN_COOKIE_NAME, token, buildAdminCookieOptions());
-    return { success: true, username };
   }
 }

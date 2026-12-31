@@ -10,16 +10,53 @@ import { ConfigService } from '@nestjs/config';
 import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { DataSource, EntityManager } from 'typeorm';
+import { AdminSession } from '../admin/entities/admin-session.entity.js';
 import { Admin } from '../admin/entities/admin.entity.js';
+import { OtpCode } from '../admin/entities/otp-code.entity.js';
+import { AuditLog } from '../audit/entities/audit-log.entity.js';
 import { Category } from '../categories/entities/category.entity.js';
 import { LOCAL_STORE_PATH, SQLITE_DB_PATH } from '../common/paths.js';
 import { OrderItem } from '../orders/entities/order-item.entity.js';
+import { OrderStatusHistory } from '../orders/entities/order-status-history.entity.js';
 import { Order } from '../orders/entities/order.entity.js';
+import { PaymentCode } from '../payments/entities/payment-code.entity.js';
+import { PaymentTransaction } from '../payments/entities/payment-transaction.entity.js';
 import { Product } from '../products/entities/product.entity.js';
 import { SiteSetting } from '../settings/entities/site-setting.entity.js';
 import { LocalJsonDataSource } from './local-json-datasource.js';
 
 const logger = new Logger('DatabaseModule');
+
+export const ALL_ENTITIES = [
+  Category,
+  Product,
+  Order,
+  OrderItem,
+  OrderStatusHistory,
+  PaymentCode,
+  PaymentTransaction,
+  Admin,
+  OtpCode,
+  AdminSession,
+  AuditLog,
+  SiteSetting,
+];
+
+export async function ensureCustomDatabaseIndexes(
+  dataSource: DataSource,
+): Promise<void> {
+  const driverType = dataSource.options?.type;
+  if (driverType === 'postgres' || driverType === 'better-sqlite3') {
+    try {
+      await dataSource.query(
+        `CREATE UNIQUE INDEX IF NOT EXISTS "UQ_PaymentCodes_orderId_active" ON "PaymentCodes" ("orderId") WHERE status = 'ACTIVE'`,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      logger.warn(`Không thể tạo partial unique index PaymentCodes: ${msg}`);
+    }
+  }
+}
 
 @Global()
 @Module({})
@@ -54,14 +91,7 @@ export class DatabaseModule implements OnApplicationShutdown {
               .toLowerCase();
             const synchronize =
               config.get<string>('DB_SYNCHRONIZE', 'true') === 'true';
-            const entities = [
-              Category,
-              Product,
-              Order,
-              OrderItem,
-              Admin,
-              SiteSetting,
-            ];
+            const entities = ALL_ENTITIES;
 
             if (
               dbType === 'postgres' ||
@@ -99,6 +129,7 @@ export class DatabaseModule implements OnApplicationShutdown {
 
               try {
                 await pgDs.initialize();
+                await ensureCustomDatabaseIndexes(pgDs);
                 logger.log(
                   `Đã kết nối thành công TypeORM -> PostgreSQL (poolSize=${poolSize}).`,
                 );
@@ -131,6 +162,7 @@ export class DatabaseModule implements OnApplicationShutdown {
                 enableWAL: true,
               });
               await sqliteDs.initialize();
+              await ensureCustomDatabaseIndexes(sqliteDs);
               logger.log(
                 `Đã kết nối thành công TypeORM -> SQLite (${sqlitePath}).`,
               );

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
+import { type AuditActor, AuditService } from '../audit/audit.service.js';
 import { slugifyVietnamese } from '../common/slug.util.js';
 import { Product } from '../products/entities/product.entity.js';
 import {
@@ -14,6 +15,8 @@ import {
 } from './dto/admin-category.dto.js';
 import { Category } from './entities/category.entity.js';
 
+const SYSTEM_ACTOR: AuditActor = { name: 'Hệ thống', phone: null };
+
 @Injectable()
 export class CategoriesService {
   constructor(
@@ -21,6 +24,8 @@ export class CategoriesService {
     private readonly categoryRepo: Repository<Category>,
     @Optional()
     private readonly dataSource?: DataSource,
+    @Optional()
+    private readonly auditService?: AuditService,
   ) {}
 
   async findAll(): Promise<Category[]> {
@@ -29,7 +34,10 @@ export class CategoriesService {
     });
   }
 
-  async createCategory(dto: CreateCategoryDto): Promise<Category> {
+  async createCategory(
+    dto: CreateCategoryDto,
+    actor: AuditActor = SYSTEM_ACTOR,
+  ): Promise<Category> {
     const baseSlug = slugifyVietnamese(dto.slug?.trim() || dto.name);
     if (!baseSlug) {
       throw new BadRequestException('Mã đường dẫn danh mục không hợp lệ.');
@@ -56,14 +64,38 @@ export class CategoriesService {
       displayOrder: nextOrder,
     });
 
-    return this.categoryRepo.save(category);
+    const saved = await this.categoryRepo.save(category);
+    await this.auditService?.record({
+      actor,
+      action: 'CATEGORY_CREATED',
+      entityType: 'Category',
+      entityId: saved.id,
+      newValue: {
+        name: saved.name,
+        slug: saved.slug,
+        displayOrder: saved.displayOrder,
+      },
+      note: `Thêm danh mục "${saved.name}".`,
+    });
+
+    return saved;
   }
 
-  async updateCategory(id: number, dto: UpdateCategoryDto): Promise<Category> {
+  async updateCategory(
+    id: number,
+    dto: UpdateCategoryDto,
+    actor: AuditActor = SYSTEM_ACTOR,
+  ): Promise<Category> {
     const category = await this.categoryRepo.findOne({ where: { id } });
     if (!category) {
       throw new NotFoundException(`Không tìm thấy danh mục #${id}.`);
     }
+
+    const oldSnapshot = {
+      name: category.name,
+      slug: category.slug,
+      displayOrder: category.displayOrder,
+    };
 
     if (dto.name !== undefined) {
       category.name = dto.name.trim();
@@ -91,10 +123,28 @@ export class CategoriesService {
       category.displayOrder = dto.displayOrder;
     }
 
-    return this.categoryRepo.save(category);
+    const saved = await this.categoryRepo.save(category);
+    await this.auditService?.record({
+      actor,
+      action: 'CATEGORY_UPDATED',
+      entityType: 'Category',
+      entityId: saved.id,
+      oldValue: oldSnapshot,
+      newValue: {
+        name: saved.name,
+        slug: saved.slug,
+        displayOrder: saved.displayOrder,
+      },
+      note: `Cập nhật danh mục "${saved.name}".`,
+    });
+
+    return saved;
   }
 
-  async deleteCategory(id: number): Promise<{ deleted: true; id: number }> {
+  async deleteCategory(
+    id: number,
+    actor: AuditActor = SYSTEM_ACTOR,
+  ): Promise<{ deleted: true; id: number }> {
     const category = await this.categoryRepo.findOne({ where: { id } });
     if (!category) {
       throw new NotFoundException(`Không tìm thấy danh mục #${id}.`);
@@ -111,7 +161,22 @@ export class CategoriesService {
       }
     }
 
+    const oldSnapshot = {
+      name: category.name,
+      slug: category.slug,
+      displayOrder: category.displayOrder,
+    };
     await this.categoryRepo.remove(category);
+
+    await this.auditService?.record({
+      actor,
+      action: 'CATEGORY_DELETED',
+      entityType: 'Category',
+      entityId: id,
+      oldValue: oldSnapshot,
+      note: `Xoá danh mục "${category.name}".`,
+    });
+
     return { deleted: true, id };
   }
 }

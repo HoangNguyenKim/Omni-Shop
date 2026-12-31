@@ -1,14 +1,14 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 export const ADMIN_COOKIE_NAME = 'omnishop_admin_token';
-export const ADMIN_TOKEN_TTL_SECONDS = 2 * 3600;
-export const ADMIN_TOKEN_TTL_MS = ADMIN_TOKEN_TTL_SECONDS * 1000;
+// Hết hạn sau 30 phút không thao tác, thời hạn tuyệt đối tối đa 12 giờ (AUTH-08)
+export const ADMIN_SESSION_IDLE_MS = 30 * 60 * 1000;
+export const ADMIN_SESSION_MAX_MS = 12 * 60 * 60 * 1000;
 
-export interface AdminTokenPayload {
-  sub: number;
-  username: string;
-  iat: number;
-  exp: number;
+export interface AdminSessionPayload {
+  sessionId: number;
+  phone: string;
+  name: string;
 }
 
 export function getJwtSecret(): string {
@@ -18,101 +18,29 @@ export function getJwtSecret(): string {
     : 'omnishop_change_this_secret_key_2026';
 }
 
-export function signAdminToken(
-  data: { sub: number; username: string },
-  secret = getJwtSecret(),
-  ttlSeconds = ADMIN_TOKEN_TTL_SECONDS,
-): string {
-  const nowSec = Math.floor(Date.now() / 1000);
-  const headerB64 = Buffer.from(
-    JSON.stringify({ alg: 'HS256', typ: 'JWT' }),
-    'utf8',
-  ).toString('base64url');
-
-  const payload: AdminTokenPayload = {
-    sub: data.sub,
-    username: data.username,
-    iat: nowSec,
-    exp: nowSec + ttlSeconds,
-  };
-  const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString(
-    'base64url',
-  );
-
-  const signingInput = `${headerB64}.${payloadB64}`;
-  const signatureB64 = createHmac('sha256', secret)
-    .update(signingInput)
-    .digest('base64url');
-
-  return `${signingInput}.${signatureB64}`;
+export function generateRawSessionToken(): string {
+  return randomBytes(32).toString('hex');
 }
 
-export function verifyAdminToken(
-  token: string | undefined | null,
+export function hashSecretValue(
+  raw: string,
+  purpose: 'otp' | 'session',
   secret = getJwtSecret(),
-): AdminTokenPayload | null {
-  if (!token || typeof token !== 'string') {
-    return null;
-  }
+): string {
+  return createHmac('sha256', secret)
+    .update(`${purpose}:${raw}`)
+    .digest('hex');
+}
 
-  const parts = token.split('.');
-  if (parts.length !== 3) {
-    return null;
-  }
-
-  const [headerB64, payloadB64, signatureB64] = parts;
-  if (!headerB64 || !payloadB64 || !signatureB64) {
-    return null;
-  }
-
+export function timingSafeEqualHex(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
   try {
-    const signingInput = `${headerB64}.${payloadB64}`;
-    const expectedSig = createHmac('sha256', secret)
-      .update(signingInput)
-      .digest();
-    const providedSig = Buffer.from(signatureB64, 'base64url');
-
-    if (
-      providedSig.length !== expectedSig.length ||
-      !timingSafeEqual(providedSig, expectedSig)
-    ) {
-      return null;
-    }
-
-    const header = JSON.parse(
-      Buffer.from(headerB64, 'base64url').toString('utf8'),
-    ) as { alg?: string; typ?: string };
-    if (header.alg !== 'HS256') {
-      return null;
-    }
-
-    const payload = JSON.parse(
-      Buffer.from(payloadB64, 'base64url').toString('utf8'),
-    ) as Partial<AdminTokenPayload>;
-
-    if (
-      typeof payload.sub !== 'number' ||
-      typeof payload.username !== 'string' ||
-      !payload.username ||
-      typeof payload.exp !== 'number' ||
-      typeof payload.iat !== 'number'
-    ) {
-      return null;
-    }
-
-    const nowSec = Math.floor(Date.now() / 1000);
-    if (payload.exp <= nowSec) {
-      return null;
-    }
-
-    return {
-      sub: payload.sub,
-      username: payload.username,
-      iat: payload.iat,
-      exp: payload.exp,
-    };
+    const bufA = Buffer.from(a, 'hex');
+    const bufB = Buffer.from(b, 'hex');
+    if (bufA.length !== bufB.length) return false;
+    return timingSafeEqual(bufA, bufB);
   } catch {
-    return null;
+    return false;
   }
 }
 
