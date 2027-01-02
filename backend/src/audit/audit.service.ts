@@ -18,6 +18,7 @@ export interface RecordAuditInput {
   oldValue?: unknown;
   newValue?: unknown;
   note?: string | null;
+  createdAt?: Date;
 }
 
 export interface QueryAuditLogsInput {
@@ -83,6 +84,7 @@ export class AuditService {
         userAgent: input.actor.userAgent
           ? input.actor.userAgent.slice(0, 300)
           : null,
+        ...(input.createdAt ? { createdAt: input.createdAt } : {}),
       });
       return await repo.save(entry);
     } catch (err) {

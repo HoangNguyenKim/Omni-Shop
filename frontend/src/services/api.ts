@@ -25,18 +25,9 @@ const CAN_USE_LOCAL_FALLBACK = import.meta.env.DEV || IS_STANDALONE_DEMO;
 const DEV_SETTINGS_KEY = 'omnishop_dev_settings_v1';
 const DEV_PRODUCTS_KEY = 'omnishop_dev_products_v1';
 const DEV_CATEGORIES_KEY = 'omnishop_dev_categories_v1';
-const DEV_SESSION_KEY = 'omnishop_dev_session_v1';
-const DEV_PW_KEY = 'omnishop_dev_pw_v1';
 
-const DEFAULT_DEV_USERNAME = 'admin';
-const DEFAULT_DEV_PASSWORD = 'Admin@123456';
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-
-interface DevSession {
-  username: string;
-  expiresAt: number;
-}
 
 class BackendUnreachableError extends Error {
   constructor(message = 'Không thể kết nối máy chủ Backend.') {
@@ -96,37 +87,19 @@ export function getDevStoredSettings(): SiteSettings | null {
   return stored ? normalizeSiteSettings(stored) : null;
 }
 
-function getActiveDevSession(): DevSession | null {
-  if (!CAN_USE_LOCAL_FALLBACK || typeof window === 'undefined') return null;
-  const session = readLocalJson<DevSession>(DEV_SESSION_KEY);
-  if (
-    !session ||
-    typeof session.username !== 'string' ||
-    typeof session.expiresAt !== 'number' ||
-    session.expiresAt <= Date.now()
-  ) {
-    try {
-      window.localStorage.removeItem(DEV_SESSION_KEY);
-    } catch {
-      // ignore
-    }
-    return null;
-  }
-  return session;
-}
-
-function requireDevSession(): DevSession {
-  const session = getActiveDevSession();
-  if (!session) {
-    throw new Error('Phiên đăng nhập quản trị đã hết hạn. Vui lòng đăng nhập lại.');
-  }
-  return session;
+function requireDevSession(): never {
+  throw new Error(
+    'Không kết nối được máy chủ quản trị (Backend). Vui lòng kiểm tra kết nối và đăng nhập lại bằng SĐT + OTP.',
+  );
 }
 
 async function parseHttpError(
   res: Response,
   fallbackMessage: string,
 ): Promise<Error> {
+  if (res.status === 401 && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('omnishop-admin-unauthorized'));
+  }
   let errorMessage = fallbackMessage;
   try {
     const errBody = (await res.json()) as {
@@ -388,15 +361,20 @@ export async function submitOrder(
   }
 }
 
+export interface AdminSessionUser {
+  phone: string;
+  name: string;
+}
+
 export async function adminGetMe(): Promise<{
   authenticated: boolean;
-  username?: string;
-  offlineDemo?: boolean;
+  phone?: string;
+  name?: string;
 }> {
   try {
     const res = await fetchWithBackendDetection('/admin/auth/me');
     if (res.status === 401 || res.status === 403) {
-      return { authenticated: false, offlineDemo: false };
+      return { authenticated: false };
     }
     if (!res.ok) {
       throw await parseHttpError(
@@ -406,81 +384,82 @@ export async function adminGetMe(): Promise<{
     }
     const body = (await res.json()) as {
       authenticated?: boolean;
-      username?: string;
+      phone?: string;
+      name?: string;
     };
     return {
       authenticated: Boolean(body.authenticated),
-      username: body.username,
-      offlineDemo: false,
+      phone: body.phone,
+      name: body.name,
     };
   } catch (err) {
-    if (CAN_USE_LOCAL_FALLBACK && err instanceof BackendUnreachableError) {
-      const session = getActiveDevSession();
-      if (session) {
-        return {
-          authenticated: true,
-          username: session.username,
-          offlineDemo: true,
-        };
-      }
-      return { authenticated: false, offlineDemo: true };
+    if (err instanceof BackendUnreachableError) {
+      return { authenticated: false };
     }
     throw err;
   }
 }
 
-export async function adminLogin(
-  username: string,
-  password: string,
-): Promise<{ username: string; offlineDemo?: boolean }> {
+export async function adminRequestOtp(phone: string): Promise<{
+  sent: true;
+  expiresInSeconds: number;
+  cooldownSeconds: number;
+}> {
   try {
-    const res = await fetchWithBackendDetection('/admin/auth/login', {
+    const res = await fetchWithBackendDetection('/admin/auth/request-otp', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ phone: phone.trim() }),
     });
     if (!res.ok) {
       throw await parseHttpError(
         res,
-        'Tên đăng nhập hoặc mật khẩu không chính xác.',
+        'Không thể gửi mã OTP. Vui lòng kiểm tra lại số điện thoại.',
       );
     }
-    const body = (await res.json()) as { username?: string };
-    return { username: body.username || username.trim(), offlineDemo: false };
+    return (await res.json()) as {
+      sent: true;
+      expiresInSeconds: number;
+      cooldownSeconds: number;
+    };
   } catch (err) {
-    if (CAN_USE_LOCAL_FALLBACK && err instanceof BackendUnreachableError) {
-      const expectedPw =
-        (typeof window !== 'undefined' &&
-          window.localStorage.getItem(DEV_PW_KEY)) ||
-        DEFAULT_DEV_PASSWORD;
-      if (
-        username.trim() !== DEFAULT_DEV_USERNAME ||
-        password !== expectedPw
-      ) {
-        throw new Error(
-          'Tên đăng nhập hoặc mật khẩu chưa đúng (Chế độ xem trước nội bộ mặc định: admin / Admin@123456).',
-        );
-      }
-      const session: DevSession = {
-        username: DEFAULT_DEV_USERNAME,
-        expiresAt: Date.now() + 2 * 3600 * 1000,
-      };
-      writeLocalJson(DEV_SESSION_KEY, session);
-      return { username: DEFAULT_DEV_USERNAME, offlineDemo: true };
+    if (err instanceof BackendUnreachableError) {
+      throw new Error(
+        'Không kết nối được máy chủ quản trị. Vui lòng thử lại sau ít phút.',
+      );
+    }
+    throw err;
+  }
+}
+
+export async function adminVerifyOtp(
+  phone: string,
+  code: string,
+): Promise<AdminSessionUser> {
+  try {
+    const res = await fetchWithBackendDetection('/admin/auth/verify-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: phone.trim(), code: code.trim() }),
+    });
+    if (!res.ok) {
+      throw await parseHttpError(
+        res,
+        'Mã OTP không đúng hoặc đã hết hạn. Vui lòng thử lại.',
+      );
+    }
+    return (await res.json()) as AdminSessionUser;
+  } catch (err) {
+    if (err instanceof BackendUnreachableError) {
+      throw new Error(
+        'Không kết nối được máy chủ quản trị. Vui lòng thử lại sau ít phút.',
+      );
     }
     throw err;
   }
 }
 
 export async function adminLogout(): Promise<void> {
-  if (CAN_USE_LOCAL_FALLBACK && typeof window !== 'undefined') {
-    try {
-      window.localStorage.removeItem(DEV_SESSION_KEY);
-    } catch {
-      // ignore
-    }
-  }
-
   try {
     const res = await fetchWithBackendDetection('/admin/auth/logout', {
       method: 'POST',
@@ -489,45 +468,7 @@ export async function adminLogout(): Promise<void> {
       throw await parseHttpError(res, 'Không thể đăng xuất lúc này.');
     }
   } catch (err) {
-    if (CAN_USE_LOCAL_FALLBACK && err instanceof BackendUnreachableError) {
-      return;
-    }
-    throw err;
-  }
-}
-
-export async function adminChangePassword(
-  currentPassword: string,
-  newPassword: string,
-): Promise<void> {
-  try {
-    const res = await fetchWithBackendDetection('/admin/auth/password', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ currentPassword, newPassword }),
-    });
-    if (!res.ok) {
-      throw await parseHttpError(
-        res,
-        'Không thể đổi mật khẩu. Vui lòng kiểm tra lại mật khẩu hiện tại.',
-      );
-    }
-  } catch (err) {
-    if (CAN_USE_LOCAL_FALLBACK && err instanceof BackendUnreachableError) {
-      requireDevSession();
-      const storedPw =
-        (typeof window !== 'undefined' &&
-          window.localStorage.getItem(DEV_PW_KEY)) ||
-        DEFAULT_DEV_PASSWORD;
-      if (currentPassword !== storedPw) {
-        throw new Error('Mật khẩu hiện tại không chính xác.');
-      }
-      if (newPassword.trim().length < 8) {
-        throw new Error('Mật khẩu mới cần có ít nhất 8 ký tự.');
-      }
-      if (typeof window !== 'undefined') {
-        window.localStorage.setItem(DEV_PW_KEY, newPassword);
-      }
+    if (err instanceof BackendUnreachableError) {
       return;
     }
     throw err;

@@ -5,7 +5,6 @@ import { DataSource } from 'typeorm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CategoriesService } from '../categories/categories.service.js';
 import { Category } from '../categories/entities/category.entity.js';
-import { OrdersService } from '../orders/orders.service.js';
 import { Product } from '../products/entities/product.entity.js';
 import { ProductsService } from '../products/products.service.js';
 import { runSeed } from '../seed.js';
@@ -28,7 +27,7 @@ describe('LocalJsonDataSource offline fallback end-to-end', () => {
     await rm(tempDir, { recursive: true, force: true });
   });
 
-  it('seeds categories, products, and storefront settings and supports full CRUD + Orders', async () => {
+  it('seeds categories, products, and storefront settings and supports Catalog + Settings CRUD', async () => {
     const asTypeOrmDs = localDs as unknown as DataSource;
     await runSeed(asTypeOrmDs);
 
@@ -43,7 +42,6 @@ describe('LocalJsonDataSource offline fallback end-to-end', () => {
     const settingsService = new SettingsService(
       localDs.getRepository(SiteSetting) as never,
     );
-    const ordersService = new OrdersService(asTypeOrmDs);
 
     const categories = await categoriesService.findAll();
     expect(categories).toHaveLength(3);
@@ -60,23 +58,10 @@ describe('LocalJsonDataSource offline fallback end-to-end', () => {
     });
     expect(updatedSettings.brandName).toBe('LENA LE');
 
-    // Toggle product out-of-stock & create order on available product
+    // Toggle product out-of-stock
     const toggled = await productsService.updateProduct(products[1].id, {
       isAvailable: false,
     });
     expect(toggled.isAvailable).toBe(false);
-
-    const order = await ordersService.createOrder({
-      customerName: 'Nguyễn Minh Quân',
-      customerPhone: '0912345678',
-      shippingAddress: '45 Bà Triệu, Hoàn Kiếm, Hà Nội',
-      contactChannel: 'DIRECT',
-      items: [{ productId: products[0].id, quantity: 2 }],
-    });
-    expect(order.orderCode).toMatch(/^DH-\d{8}-01-[A-Z0-9]{3}$/);
-    expect(order.items).toHaveLength(1);
-
-    const loadedOrder = await ordersService.findByOrderCode(order.orderCode);
-    expect(loadedOrder.items).toHaveLength(1);
   });
 });

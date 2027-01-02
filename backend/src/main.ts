@@ -6,18 +6,35 @@ import 'dotenv/config';
 import { json, urlencoded } from 'express';
 import helmet from 'helmet';
 import { mkdir } from 'node:fs/promises';
+import { getJwtSecret } from './admin/token.util.js';
 import { AppModule } from './app.module.js';
+import { parseAllowedCorsOrigins } from './common/env-config.util.js';
 import { UPLOADS_DIR } from './common/paths.js';
 import { ensureDatabaseExists } from './database/ensure-database.js';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
+
+  // Fail-fast ở production nếu JWT_SECRET yếu/mặc định hoặc CORS_ORIGIN dùng wildcard (NFR-06, CFG-06)
+  getJwtSecret();
+  const isProd = process.env.NODE_ENV === 'production';
+  const { origins: parsedOrigins, hasWildcard } = parseAllowedCorsOrigins(
+    process.env.CORS_ORIGIN,
+  );
+  if (isProd && (hasWildcard || parsedOrigins.length === 0)) {
+    throw new Error(
+      'CORS_ORIGIN không hợp lệ cho production: phải khai báo danh sách domain cụ thể (không dùng *).',
+    );
+  }
+  const allowedOrigins =
+    parsedOrigins.length > 0 ? parsedOrigins : ['http://localhost:9999'];
+
   await mkdir(UPLOADS_DIR, { recursive: true });
   await ensureDatabaseExists();
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
-  // Tin tưởng 1 lớp Reverse Proxy (Nginx / Cloudflare) để Rate Limiter đọc đúng IP thực của khách hàng
+  // Tin tưởng 1 lớp Reverse Proxy (Nginx / Cloudflare) để req.ip đọc đúng IP thực của khách hàng
   app.set('trust proxy', 1);
 
   app.use(
@@ -29,19 +46,8 @@ async function bootstrap() {
   app.use(json({ limit: '100kb' }));
   app.use(urlencoded({ extended: true, limit: '100kb' }));
 
-  const corsOriginEnv = (process.env.CORS_ORIGIN ?? 'http://localhost:9999').trim();
-  const allowedOrigins = corsOriginEnv
-    .split(',')
-    .map((o) => o.trim())
-    .filter(Boolean);
-  const useWildcardCors = corsOriginEnv === '*' || corsOriginEnv === 'reflect';
-
   app.enableCors({
-    origin: useWildcardCors
-      ? true
-      : allowedOrigins.length > 0
-        ? allowedOrigins
-        : ['http://localhost:9999'],
+    origin: allowedOrigins,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
   });

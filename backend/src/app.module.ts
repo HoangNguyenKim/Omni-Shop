@@ -11,6 +11,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
 import { MailModule } from './mail/mail.module.js';
 import { OrdersModule } from './orders/orders.module.js';
+import { PaymentsModule } from './payments/payments.module.js';
 import { ProductsModule } from './products/products.module.js';
 import { SeedService } from './seed.js';
 import { SettingsModule } from './settings/settings.module.js';
@@ -34,6 +35,7 @@ import { SettingsModule } from './settings/settings.module.js';
     CategoriesModule,
     ProductsModule,
     OrdersModule,
+    PaymentsModule,
     SettingsModule,
     AdminModule,
   ],

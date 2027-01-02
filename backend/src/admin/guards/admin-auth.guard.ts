@@ -2,25 +2,35 @@ import {
   CanActivate,
   ExecutionContext,
   Injectable,
+  Optional,
+  SetMetadata,
   UnauthorizedException,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { AdminAuthService } from '../admin-auth.service.js';
 import {
-  ADMIN_COOKIE_NAME,
   type AdminSessionPayload,
-  extractCookieValue,
+  getAdminCookieFromRequest,
 } from '../token.util.js';
+
+export const SKIP_IDLE_TOUCH_KEY = 'omnishop:skip_idle_touch';
+
+/**
+ * Gắn lên các endpoint polling ngầm (vd kiểm tra đơn mới) để không tự gia hạn
+ * mốc idle timeout 30 phút của phiên admin (AUTH-08, AT-18).
+ */
+export const SkipIdleTouch = () => SetMetadata(SKIP_IDLE_TOUCH_KEY, true);
 
 export interface AuthenticatedAdminRequest extends Request {
   admin?: AdminSessionPayload;
 }
 
+/**
+ * Đọc IP thực từ Express `req.ip` (đã tôn trọng `app.set('trust proxy', 1)`).
+ * Không đọc trực tiếp header X-Forwarded-For do client gửi để chống giả mạo IP.
+ */
 export function extractRequestIp(req: Request): string | null {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) {
-    return forwarded.split(',')[0]?.trim() || null;
-  }
   return req.ip || req.socket?.remoteAddress || null;
 }
 
@@ -38,18 +48,25 @@ export function extractAdminActor(req: AuthenticatedAdminRequest) {
 
 @Injectable()
 export class AdminAuthGuard implements CanActivate {
-  constructor(private readonly adminAuthService: AdminAuthService) {}
+  constructor(
+    private readonly adminAuthService: AdminAuthService,
+    @Optional() private readonly reflector?: Reflector,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<AuthenticatedAdminRequest>();
-    const cookiesRecord = req.cookies as
-      | Record<string, string | undefined>
-      | undefined;
-    const token =
-      cookiesRecord?.[ADMIN_COOKIE_NAME] ??
-      extractCookieValue(req.headers?.cookie, ADMIN_COOKIE_NAME);
+    const token = getAdminCookieFromRequest(req);
 
-    const payload = await this.adminAuthService.validateSession(token, true);
+    const skipIdleTouch =
+      this.reflector?.getAllAndOverride<boolean>(SKIP_IDLE_TOUCH_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ]) ?? false;
+
+    const payload = await this.adminAuthService.validateSession(
+      token,
+      !skipIdleTouch,
+    );
     if (!payload) {
       throw new UnauthorizedException(
         'Phiên đăng nhập quản trị không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.',

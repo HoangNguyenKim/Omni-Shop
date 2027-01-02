@@ -1,59 +1,103 @@
 import {
   AlertCircle,
   ArrowLeft,
-  Eye,
-  EyeOff,
-  Lock,
+  CheckCircle2,
+  KeyRound,
+  Mail,
+  Phone,
+  RotateCcw,
   ShieldCheck,
-  Sparkles,
-  User,
 } from 'lucide-react';
-import { useState, type FormEvent, type MouseEvent } from 'react';
+import { useEffect, useState, type FormEvent, type MouseEvent } from 'react';
 import { useSiteSettings } from '../context/SiteSettingsContext';
-import { adminLogin } from '../services/api';
+import {
+  adminRequestOtp,
+  adminVerifyOtp,
+  type AdminSessionUser,
+} from '../services/api';
 import { ADMIN_INPUT_CLASS, ADMIN_LABEL_CLASS } from './adminUtils';
 
 interface AdminLoginProps {
-  onLoginSuccess: (result: { username: string; offlineDemo?: boolean }) => void;
+  onLoginSuccess: (user: AdminSessionUser) => void;
   onNavigateHome: () => void;
+  sessionNotice?: string | null;
 }
 
-export function AdminLogin({ onLoginSuccess, onNavigateHome }: AdminLoginProps) {
+export function AdminLogin({
+  onLoginSuccess,
+  onNavigateHome,
+  sessionNotice,
+}: AdminLoginProps) {
   const { settings } = useSiteSettings();
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const [step, setStep] = useState<'phone' | 'otp'>('phone');
+  const [phone, setPhone] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [cooldownSec, setCooldownSec] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const trimmedUser = username.trim();
-    if (!trimmedUser || !password) {
-      setErrorMessage('Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.');
+  useEffect(() => {
+    if (cooldownSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldownSec((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownSec]);
+
+  const handleRequestOtp = async (e?: FormEvent<HTMLFormElement>) => {
+    e?.preventDefault();
+    const trimmedPhone = phone.trim();
+    if (!trimmedPhone) {
+      setErrorMessage('Vui lòng nhập số điện thoại quản trị.');
       return;
     }
 
     setSubmitting(true);
     setErrorMessage(null);
     try {
-      const res = await adminLogin(trimmedUser, password);
-      onLoginSuccess(res);
+      const res = await adminRequestOtp(trimmedPhone);
+      setStep('otp');
+      setOtpCode('');
+      setCooldownSec(res.cooldownSeconds || 60);
+      setInfoMessage(
+        `Đã gửi mã OTP 6 số tới các email tin cậy (hiệu lực ${Math.round(
+          (res.expiresInSeconds || 300) / 60,
+        )} phút).`,
+      );
     } catch (err) {
-      const msg =
+      setErrorMessage(
         err instanceof Error
           ? err.message
-          : 'Đăng nhập không thành công. Vui lòng kiểm tra lại thông tin.';
-      setErrorMessage(msg);
+          : 'Không thể gửi mã OTP. Vui lòng thử lại.',
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleQuickFill = () => {
-    setUsername('admin');
-    setPassword('Admin@123456');
+  const handleVerifyOtp = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const cleanCode = otpCode.replace(/\D/g, '');
+    if (cleanCode.length !== 6) {
+      setErrorMessage('Vui lòng nhập đủ 6 chữ số OTP từ email tin cậy.');
+      return;
+    }
+
+    setSubmitting(true);
     setErrorMessage(null);
+    try {
+      const user = await adminVerifyOtp(phone, cleanCode);
+      onLoginSuccess(user);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : 'Mã OTP không đúng hoặc đã hết hạn.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleBackClick = (e: MouseEvent<HTMLAnchorElement>) => {
@@ -66,7 +110,7 @@ export function AdminLogin({ onLoginSuccess, onNavigateHome }: AdminLoginProps) 
 
   return (
     <div className="min-h-[100dvh] flex flex-col justify-center items-center bg-[#F4F1EA] text-[#222423] p-4 min-[380px]:p-6 sm:p-10 overflow-x-clip">
-      <div className="w-full max-w-[420px]">
+      <div className="w-full max-w-[430px]">
         <div className="flex items-center justify-between gap-2 mb-4">
           <a
             href="/"
@@ -98,13 +142,33 @@ export function AdminLogin({ onLoginSuccess, onNavigateHome }: AdminLoginProps) 
 
             <div className="min-w-0">
               <p className="m-0 text-[11px] uppercase tracking-[0.14em] font-semibold text-[#B57B14]">
-                QUẢN LÝ CỬA HÀNG
+                QUẢN LÝ CỬA HÀNG · XÁC THỰC OTP
               </p>
-              <h1 className="m-0 mt-0.5 font-serif text-[24px] sm:text-[26px] leading-[1.2] text-[#222423] truncate">
+              <h1 className="m-0 mt-0.5 font-serif text-[23px] sm:text-[25px] leading-[1.2] text-[#222423] truncate">
                 Đăng nhập Quản trị
               </h1>
             </div>
           </div>
+
+          {sessionNotice && !errorMessage && (
+            <div
+              role="status"
+              className="mb-4 p-3.5 rounded-[8px] bg-[#D99B26]/12 border border-[#D99B26]/35 text-[#6D4705] text-[13px] leading-[1.5] flex items-start gap-2.5"
+            >
+              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-[#B57B14]" />
+              <span className="min-w-0 break-words">{sessionNotice}</span>
+            </div>
+          )}
+
+          {infoMessage && step === 'otp' && !errorMessage && (
+            <div
+              role="status"
+              className="mb-4 p-3.5 rounded-[8px] bg-emerald-600/10 border border-emerald-600/25 text-emerald-950 text-[13px] leading-[1.5] flex items-start gap-2.5"
+            >
+              <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-emerald-700" />
+              <span className="min-w-0 break-words">{infoMessage}</span>
+            </div>
+          )}
 
           {errorMessage && (
             <div
@@ -116,93 +180,115 @@ export function AdminLogin({ onLoginSuccess, onNavigateHome }: AdminLoginProps) 
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-            <div>
-              <label htmlFor="admin-username" className={ADMIN_LABEL_CLASS}>
-                Tên đăng nhập
-              </label>
-              <div className="relative">
-                <User className="w-4 h-4 text-[#6E716D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  id="admin-username"
-                  name="username"
-                  type="text"
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Nhập tài khoản quản trị"
-                  className={`${ADMIN_INPUT_CLASS} pl-10`}
-                  disabled={submitting}
-                />
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="admin-password" className={ADMIN_LABEL_CLASS}>
-                Mật khẩu
-              </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-[#6E716D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  id="admin-password"
-                  name="password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Nhập mật khẩu"
-                  className={`${ADMIN_INPUT_CLASS} pl-10 pr-11`}
-                  disabled={submitting}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                  className="absolute right-0 top-0 w-11 h-11 flex items-center justify-center text-[#6E716D] hover:text-[#222423] bg-transparent border-0 cursor-pointer"
-                >
-                  {showPassword ? (
-                    <EyeOff className="w-4 h-4" />
-                  ) : (
-                    <Eye className="w-4 h-4" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="btn-step w-full h-12 rounded-[8px] bg-[#283E30] hover:bg-[#1E3024] disabled:opacity-60 text-[#FFFFFF] text-[15px] font-semibold inline-flex items-center justify-center gap-2 border-0 cursor-pointer shadow-[0_10px_24px_-10px_rgba(40,62,48,0.55)] mt-2"
-            >
-              <Lock className="w-4 h-4 shrink-0" />
-              <span>{submitting ? 'Đang xác thực...' : 'Đăng nhập'}</span>
-            </button>
-          </form>
-
-          {import.meta.env.DEV && (
-            <div className="mt-5 p-3.5 rounded-[10px] bg-[#F7F5F0] border border-[#222423]/10 flex flex-col min-[400px]:flex-row min-[400px]:items-center justify-between gap-2.5">
-              <div className="min-w-0">
-                <p className="m-0 text-[11.5px] font-semibold text-[#283E30] flex items-center gap-1">
-                  <Sparkles className="w-3.5 h-3.5 text-[#D99B26] shrink-0" />
-                  <span>Tài khoản mặc định (DEV)</span>
-                </p>
-                <p className="m-0 mt-0.5 text-[12.5px] text-[#4A4D4A] truncate">
-                  <code className="font-semibold text-[#222423]">admin</code>
-                  {' / '}
-                  <code className="font-semibold text-[#222423]">Admin@123456</code>
+          {step === 'phone' ? (
+            <form onSubmit={handleRequestOtp} className="space-y-4" noValidate>
+              <div>
+                <label htmlFor="admin-phone" className={ADMIN_LABEL_CLASS}>
+                  Số điện thoại quản trị
+                </label>
+                <div className="relative">
+                  <Phone className="w-4 h-4 text-[#6E716D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="admin-phone"
+                    name="phone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="VD: 0912345678"
+                    className={`${ADMIN_INPUT_CLASS} pl-10 price-num`}
+                    disabled={submitting}
+                  />
+                </div>
+                <p className="m-0 mt-1.5 text-[12px] text-[#6E716D] leading-relaxed flex items-start gap-1.5">
+                  <Mail className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[#283E30]" />
+                  <span>
+                    Mã OTP 6 số sẽ được gửi tới các email tin cậy của cửa hàng (hiệu lực 5 phút, chỉ dùng 1 lần).
+                  </span>
                 </p>
               </div>
 
               <button
-                type="button"
-                onClick={handleQuickFill}
-                className="btn-step h-8.5 px-3 rounded-[6px] bg-[#FFFFFF] hover:bg-[#EFECE4] border border-[#283E30]/25 text-[#283E30] text-[12px] font-semibold cursor-pointer shrink-0"
+                type="submit"
+                disabled={submitting}
+                className="btn-step w-full h-12 rounded-[8px] bg-[#283E30] hover:bg-[#1E3024] disabled:opacity-60 text-[#FFFFFF] text-[15px] font-semibold inline-flex items-center justify-center gap-2 border-0 cursor-pointer shadow-[0_10px_24px_-10px_rgba(40,62,48,0.55)] mt-2"
               >
-                Điền nhanh
+                <Mail className="w-4 h-4 shrink-0" />
+                <span>{submitting ? 'Đang gửi mã OTP...' : 'Gửi mã OTP'}</span>
               </button>
-            </div>
+            </form>
+          ) : (
+            <form onSubmit={handleVerifyOtp} className="space-y-4" noValidate>
+              <div className="px-3.5 py-2.5 rounded-[8px] bg-[#F7F5F0] border border-[#222423]/10 flex items-center justify-between gap-2 text-[13px]">
+                <span className="text-[#4A4D4A]">
+                  SĐT: <strong className="text-[#222423] price-num">{phone}</strong>
+                </span>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setStep('phone');
+                    setOtpCode('');
+                    setErrorMessage(null);
+                    setInfoMessage(null);
+                  }}
+                  className="text-[12.5px] font-semibold text-[#283E30] hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                >
+                  Đổi SĐT
+                </button>
+              </div>
+
+              <div>
+                <label htmlFor="admin-otp-code" className={ADMIN_LABEL_CLASS}>
+                  Mã xác thực OTP (6 chữ số)
+                </label>
+                <div className="relative">
+                  <KeyRound className="w-4 h-4 text-[#6E716D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="admin-otp-code"
+                    name="otpCode"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={otpCode}
+                    onChange={(e) =>
+                      setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                    }
+                    placeholder="Nhập 6 số OTP"
+                    className={`${ADMIN_INPUT_CLASS} pl-10 tracking-[0.28em] font-bold text-[18px] price-num`}
+                    disabled={submitting}
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting || otpCode.length !== 6}
+                className="btn-step w-full h-12 rounded-[8px] bg-[#283E30] hover:bg-[#1E3024] disabled:opacity-60 text-[#FFFFFF] text-[15px] font-semibold inline-flex items-center justify-center gap-2 border-0 cursor-pointer shadow-[0_10px_24px_-10px_rgba(40,62,48,0.55)]"
+              >
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span>{submitting ? 'Đang xác thực...' : 'Xác nhận & Đăng nhập'}</span>
+              </button>
+
+              <div className="pt-1 flex items-center justify-between text-[12.5px] text-[#6E716D]">
+                <span>Chưa nhận được email?</span>
+                <button
+                  type="button"
+                  disabled={submitting || cooldownSec > 0}
+                  onClick={() => void handleRequestOtp()}
+                  className="inline-flex items-center gap-1 font-semibold text-[#283E30] disabled:text-[#6E716D]/60 bg-transparent border-0 p-0 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>
+                    {cooldownSec > 0
+                      ? `Gửi lại sau ${cooldownSec}s`
+                      : 'Gửi lại mã OTP'}
+                  </span>
+                </button>
+              </div>
+            </form>
           )}
         </div>
       </div>

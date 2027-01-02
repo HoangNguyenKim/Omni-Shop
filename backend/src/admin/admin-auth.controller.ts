@@ -19,7 +19,7 @@ import { extractRequestIp } from './guards/admin-auth.guard.js';
 import {
   ADMIN_COOKIE_NAME,
   ADMIN_SESSION_MAX_MS,
-  extractCookieValue,
+  getAdminCookieFromRequest,
 } from './token.util.js';
 
 function isSecureCookieEnabled(): boolean {
@@ -77,12 +77,7 @@ export class AdminAuthController {
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const cookiesRecord = req.cookies as
-      | Record<string, string | undefined>
-      | undefined;
-    const token =
-      cookiesRecord?.[ADMIN_COOKIE_NAME] ??
-      extractCookieValue(req.headers?.cookie, ADMIN_COOKIE_NAME);
+    const token = getAdminCookieFromRequest(req);
 
     await this.adminAuthService.logout(token, {
       ip: extractRequestIp(req),
@@ -104,12 +99,7 @@ export class AdminAuthController {
   @Get('me')
   @HttpCode(HttpStatus.OK)
   me(@Req() req: Request) {
-    const cookiesRecord = req.cookies as
-      | Record<string, string | undefined>
-      | undefined;
-    const token =
-      cookiesRecord?.[ADMIN_COOKIE_NAME] ??
-      extractCookieValue(req.headers?.cookie, ADMIN_COOKIE_NAME);
+    const token = getAdminCookieFromRequest(req);
     return this.adminAuthService.getSessionStatus(token);
   }
 }

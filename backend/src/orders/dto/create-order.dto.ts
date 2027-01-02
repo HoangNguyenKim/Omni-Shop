@@ -3,7 +3,6 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
-  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -12,52 +11,85 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
   ValidateNested,
 } from 'class-validator';
-import type { ContactChannel } from '../entities/order.entity.js';
 
 export class CreateOrderItemDto {
+  @Type(() => Number)
   @IsInt({ message: 'Mã món ăn không hợp lệ.' })
   @Min(1, { message: 'Mã món ăn không hợp lệ.' })
   productId: number;
 
+  @Type(() => Number)
   @IsInt({ message: 'Số lượng phải là số nguyên.' })
   @Min(1, { message: 'Số lượng tối thiểu là 1.' })
-  @Max(99, { message: 'Số lượng tối đa cho mỗi món là 99.' })
+  @Max(99, { message: 'Số lượng tối đa cho mỗi dòng là 99.' })
   quantity: number;
+
+  @IsOptional()
+  @IsString({ message: 'Ghi chú món không hợp lệ.' })
+  @MaxLength(200, { message: 'Ghi chú cho từng món tối đa 200 ký tự.' })
+  lineNote?: string;
+
+  /**
+   * Giá đơn vị client đang hiển thị (tuỳ chọn) để backend phát hiện lệch giá và trả 409 xác nhận lại (ORD-06, EDGE-18).
+   */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'Đơn giá hiển thị không hợp lệ.' })
+  @Min(1)
+  expectedUnitPrice?: number;
 }
 
 export class CreateOrderDto {
   @IsString({ message: 'Vui lòng nhập họ tên người nhận.' })
   @IsNotEmpty({ message: 'Vui lòng nhập họ tên người nhận.' })
-  @MaxLength(150, { message: 'Họ tên không vượt quá 150 ký tự.' })
+  @MinLength(2, { message: 'Họ tên người nhận tối thiểu 2 ký tự.' })
+  @MaxLength(100, { message: 'Họ tên người nhận không vượt quá 100 ký tự.' })
   customerName: string;
 
   @IsString({ message: 'Vui lòng nhập số điện thoại liên hệ.' })
-  @Matches(/^(0|\+84)[0-9]{8,10}$/, {
-    message: 'Số điện thoại không đúng định dạng Việt Nam (VD: 0912345678).',
-  })
+  @IsNotEmpty({ message: 'Vui lòng nhập số điện thoại liên hệ.' })
+  @MaxLength(25, { message: 'Số điện thoại không hợp lệ.' })
   customerPhone: string;
 
-  @IsString({ message: 'Vui lòng nhập địa chỉ giao hàng.' })
-  @IsNotEmpty({ message: 'Vui lòng nhập địa chỉ giao hàng.' })
-  @MaxLength(500, { message: 'Địa chỉ giao hàng không vượt quá 500 ký tự.' })
-  shippingAddress: string;
+  @IsOptional()
+  @IsString({ message: 'Tỉnh/Thành phố không hợp lệ.' })
+  @MaxLength(60)
+  province?: string;
+
+  @IsString({ message: 'Vui lòng chọn Quận/Huyện tại Hà Nội.' })
+  @IsNotEmpty({ message: 'Vui lòng chọn Quận/Huyện tại Hà Nội.' })
+  @MaxLength(120)
+  district: string;
+
+  @IsString({ message: 'Vui lòng chọn Phường/Xã tại Hà Nội.' })
+  @IsNotEmpty({ message: 'Vui lòng chọn Phường/Xã tại Hà Nội.' })
+  @MaxLength(120)
+  ward: string;
+
+  @IsString({ message: 'Vui lòng nhập địa chỉ chi tiết (số nhà, ngõ, tên đường).' })
+  @IsNotEmpty({ message: 'Vui lòng nhập địa chỉ chi tiết.' })
+  @MinLength(5, { message: 'Địa chỉ chi tiết tối thiểu 5 ký tự.' })
+  @MaxLength(200, { message: 'Địa chỉ chi tiết tối đa 200 ký tự.' })
+  addressDetail: string;
+
+  @IsString({ message: 'Vui lòng chọn ngày giao hàng.' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'Ngày giao hàng phải có định dạng YYYY-MM-DD.',
+  })
+  deliveryDate: string;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(1000, { message: 'Ghi chú không vượt quá 1000 ký tự.' })
-  note?: string;
+  @IsString({ message: 'Khóa chống trùng đơn không hợp lệ.' })
+  @MaxLength(100)
+  idempotencyKey?: string;
 
   @IsOptional()
   @IsString()
   @MaxLength(200)
   website?: string;
-
-  @IsIn(['ZALO', 'FACEBOOK', 'DIRECT'], {
-    message: 'Kênh liên hệ phải là ZALO, FACEBOOK hoặc DIRECT.',
-  })
-  contactChannel: ContactChannel;
 
   @IsArray({ message: 'Giỏ hàng không được để trống.' })
   @ArrayMinSize(1, { message: 'Vui lòng chọn ít nhất 1 món trong giỏ hàng.' })

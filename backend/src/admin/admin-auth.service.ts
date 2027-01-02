@@ -7,8 +7,9 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
-import { DataSource, MoreThanOrEqual } from 'typeorm';
+import { DataSource, In, LessThan, MoreThanOrEqual } from 'typeorm';
 import { AuditService } from '../audit/audit.service.js';
+import { AuditLog } from '../audit/entities/audit-log.entity.js';
 import {
   findAdminByPhone,
   getTrustedEmailsFromEnv,
@@ -21,6 +22,7 @@ import { RequestAdminOtpDto, VerifyAdminOtpDto } from './dto/admin-auth.dto.js';
 import {
   ADMIN_SESSION_IDLE_MS,
   ADMIN_SESSION_MAX_MS,
+  ADMIN_SESSION_TOUCH_INTERVAL_MS,
   type AdminSessionPayload,
   generateRawSessionToken,
   hashSecretValue,
@@ -31,6 +33,7 @@ export const OTP_TTL_MS = 5 * 60 * 1000; // 5 phút (AUTH-04)
 export const OTP_COOLDOWN_MS = 60 * 1000; // 60 giây (AUTH-07)
 export const MAX_OTP_PER_HOUR_PER_PHONE = 5; // (AUTH-07)
 export const MAX_OTP_PER_HOUR_PER_IP = 20; // (AUTH-07)
+export const MAX_VERIFY_FAILS_15M_PER_IP = 30;
 export const MAX_WRONG_ATTEMPTS_PER_OTP = 5; // (AUTH-07)
 export const MAX_WRONG_ATTEMPTS_15M_PER_PHONE = 10; // (AUTH-07)
 export const WRONG_ATTEMPTS_WINDOW_MS = 15 * 60 * 1000; // 15 phút (AUTH-07)
@@ -82,7 +85,95 @@ export class AdminAuthService {
   }
 
   /**
-   * Bước 1 đăng nhập admin: kiểm tra SĐT thuộc ADMIN_USERS và gửi OTP 6 số tới toàn bộ TRUSTED_EMAILS.
+   * Đếm số lần nhập sai OTP thực tế trong 15 phút gần nhất và kiểm tra khoá 15 phút (AUTH-07).
+   */
+  private async getPhoneLockoutState(
+    manager: DataSource['manager'],
+    phone: string,
+    now: Date,
+  ): Promise<{ locked: boolean; wrongAttempts15m: number }> {
+    const fifteenMinAgo = new Date(now.getTime() - WRONG_ATTEMPTS_WINDOW_MS);
+    const auditRepo = manager.getRepository(AuditLog);
+
+    const activeLock = await auditRepo.count({
+      where: {
+        actorPhone: phone,
+        action: 'ADMIN_LOGIN_LOCKED',
+        createdAt: MoreThanOrEqual(fifteenMinAgo),
+      },
+    });
+    const wrongAttempts15m = await auditRepo.count({
+      where: {
+        actorPhone: phone,
+        action: 'OTP_VERIFY_FAILED',
+        createdAt: MoreThanOrEqual(fifteenMinAgo),
+      },
+    });
+
+    return {
+      locked: activeLock > 0 || wrongAttempts15m >= MAX_WRONG_ATTEMPTS_15M_PER_PHONE,
+      wrongAttempts15m,
+    };
+  }
+
+  /**
+   * Giới hạn tần suất theo IP trong DB (áp dụng trước cả bước tra ADMIN_USERS để chống dò SĐT & bơm log).
+   */
+  private async assertIpRequestLimit(
+    ip: string | null | undefined,
+    now: Date,
+    manager: DataSource['manager'] = this.dataSource.manager,
+  ): Promise<void> {
+    if (!ip) return;
+    const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+    const otpCount = await manager.getRepository(OtpCode).count({
+      where: {
+        requestIp: ip,
+        createdAt: MoreThanOrEqual(oneHourAgo),
+      },
+    });
+    const failedProbeCount = await manager.getRepository(AuditLog).count({
+      where: {
+        ip,
+        action: 'ADMIN_LOGIN_FAILED',
+        entityType: 'AdminAuth',
+        createdAt: MoreThanOrEqual(oneHourAgo),
+      },
+    });
+
+    if (otpCount + failedProbeCount >= MAX_OTP_PER_HOUR_PER_IP) {
+      throw new HttpException(
+        'Địa chỉ mạng này đã yêu cầu mã OTP quá giới hạn cho phép (20 lần/giờ). Vui lòng thử lại sau.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
+
+  private async assertIpVerifyLimit(
+    ip: string | null | undefined,
+    now: Date,
+    manager: DataSource['manager'] = this.dataSource.manager,
+  ): Promise<void> {
+    if (!ip) return;
+    const fifteenMinAgo = new Date(now.getTime() - WRONG_ATTEMPTS_WINDOW_MS);
+    const failCount = await manager.getRepository(AuditLog).count({
+      where: {
+        ip,
+        action: In(['OTP_VERIFY_FAILED', 'ADMIN_LOGIN_FAILED']),
+        entityType: 'AdminAuth',
+        createdAt: MoreThanOrEqual(fifteenMinAgo),
+      },
+    });
+    if (failCount >= MAX_VERIFY_FAILS_15M_PER_IP) {
+      throw new HttpException(
+        'Địa chỉ mạng này đã thử xác thực quá nhiều lần. Vui lòng thử lại sau 15 phút.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
+
+  /**
+   * Bước 1 đăng nhập admin: kiểm tra giới hạn IP, kiểm tra SĐT thuộc ADMIN_USERS và gửi OTP 6 số.
    * (AUTH-01..07, AUTH-11, AUTH-13, MAIL-02, MAIL-06, CONC-13, EDGE-49..56, EDGE-85)
    */
   async requestOtp(
@@ -90,6 +181,9 @@ export class AdminAuthService {
     meta: RequestMeta = {},
     now = new Date(),
   ): Promise<{ sent: true; expiresInSeconds: number; cooldownSeconds: number }> {
+    // Kiểm tra giới hạn IP trong DB trước cả bước kiểm tra ADMIN_USERS (AUTH-03, AUTH-07)
+    await this.assertIpRequestLimit(meta.ip, now);
+
     const normalizedPhone = normalizeVietnamesePhone(dto.phone);
     const adminEntry = normalizedPhone ? findAdminByPhone(normalizedPhone) : null;
 
@@ -104,6 +198,7 @@ export class AdminAuthService {
         action: 'ADMIN_LOGIN_FAILED',
         entityType: 'AdminAuth',
         note: 'Số điện thoại không có trong ADMIN_USERS (không gửi OTP).',
+        createdAt: now,
       });
       throw new UnauthorizedException(
         'Số điện thoại không được phép đăng nhập.',
@@ -122,6 +217,7 @@ export class AdminAuthService {
         action: 'OTP_SEND_FAILED',
         entityType: 'AdminAuth',
         note: 'TRUSTED_EMAILS rỗng hoặc không hợp lệ.',
+        createdAt: now,
       });
       throw new ServiceUnavailableException(
         'Không gửi được mã, vui lòng thử lại sau.',
@@ -134,45 +230,22 @@ export class AdminAuthService {
       () =>
         this.dataSource.transaction(async (manager) => {
           await this.acquirePhoneAdvisoryLock(manager, adminEntry.phone);
+          await this.assertIpRequestLimit(meta.ip, now, manager);
+
           const otpRepo = manager.getRepository(OtpCode);
-
           const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
-          const fifteenMinAgo = new Date(
-            now.getTime() - WRONG_ATTEMPTS_WINDOW_MS,
-          );
 
-          // Kiểm tra khoá tạm 15 phút nếu đã nhập sai >= 10 lần trong 15 phút
-          const recentForLockout = await otpRepo.find({
-            where: {
-              phone: adminEntry.phone,
-              createdAt: MoreThanOrEqual(fifteenMinAgo),
-            },
-          });
-          const totalWrong15m = recentForLockout.reduce(
-            (sum, item) => sum + item.attempts,
-            0,
+          // Kiểm tra khoá tạm 15 phút tính theo thời điểm nhập sai thật (AUTH-07)
+          const lockState = await this.getPhoneLockoutState(
+            manager,
+            adminEntry.phone,
+            now,
           );
-          if (totalWrong15m >= MAX_WRONG_ATTEMPTS_15M_PER_PHONE) {
+          if (lockState.locked) {
             throw new HttpException(
               'Số điện thoại đang tạm khoá 15 phút do nhập sai OTP quá nhiều lần. Vui lòng thử lại sau.',
               HttpStatus.TOO_MANY_REQUESTS,
             );
-          }
-
-          // Giới hạn 20 lần gửi/giờ/IP
-          if (meta.ip) {
-            const ipHourlyCount = await otpRepo.count({
-              where: {
-                requestIp: meta.ip,
-                createdAt: MoreThanOrEqual(oneHourAgo),
-              },
-            });
-            if (ipHourlyCount >= MAX_OTP_PER_HOUR_PER_IP) {
-              throw new HttpException(
-                'Địa chỉ mạng này đã yêu cầu mã OTP quá giới hạn cho phép (20 lần/giờ). Vui lòng thử lại sau.',
-                HttpStatus.TOO_MANY_REQUESTS,
-              );
-            }
           }
 
           // Giới hạn 5 lần gửi/giờ/SĐT
@@ -257,6 +330,7 @@ export class AdminAuthService {
         entityType: 'AdminAuth',
         entityId: otpId,
         note: `Đã gửi OTP tới ${trustedEmails.length} email tin cậy.`,
+        createdAt: now,
       });
 
       return {
@@ -265,10 +339,10 @@ export class AdminAuthService {
         cooldownSeconds: Math.round(OTP_COOLDOWN_MS / 1000),
       };
     } catch (err) {
-      // Nếu gửi email thất bại: vô hiệu OTP vừa tạo để không lộ/tồn đọng (MAIL-06, EDGE-50)
+      // Nếu gửi email thất bại: xoá dòng OTP vừa tạo để không tồn đọng và không chặn nhầm cooldown 60s (EDGE-50)
       await this.dataSource
         .getRepository(OtpCode)
-        .update({ id: otpId }, { consumedAt: new Date() })
+        .delete({ id: otpId })
         .catch(() => undefined);
 
       await this.auditService?.record({
@@ -282,6 +356,7 @@ export class AdminAuthService {
         entityType: 'AdminAuth',
         entityId: otpId,
         note: 'Gửi email OTP thất bại (SMTP).',
+        createdAt: now,
       });
 
       throw err;
@@ -297,6 +372,8 @@ export class AdminAuthService {
     meta: RequestMeta = {},
     now = new Date(),
   ): Promise<{ rawToken: string; admin: { phone: string; name: string } }> {
+    await this.assertIpVerifyLimit(meta.ip, now);
+
     const normalizedPhone = normalizeVietnamesePhone(dto.phone);
     const adminEntry = normalizedPhone ? findAdminByPhone(normalizedPhone) : null;
 
@@ -311,6 +388,7 @@ export class AdminAuthService {
         action: 'ADMIN_LOGIN_FAILED',
         entityType: 'AdminAuth',
         note: 'Xác thực OTP từ SĐT không hợp lệ.',
+        createdAt: now,
       });
       throw new UnauthorizedException('Mã OTP không đúng.');
     }
@@ -331,36 +409,13 @@ export class AdminAuthService {
           const otpRepo = manager.getRepository(OtpCode);
           const sessionRepo = manager.getRepository(AdminSession);
 
-          // Kiểm tra khoá tạm 15 phút nếu sai >= 10 lần/15 phút/SĐT (AUTH-07, EDGE-55)
-          const fifteenMinAgo = new Date(
-            now.getTime() - WRONG_ATTEMPTS_WINDOW_MS,
+          // Kiểm tra khoá 15 phút theo thời điểm nhập sai thật (AUTH-07, EDGE-55)
+          const lockState = await this.getPhoneLockoutState(
+            manager,
+            adminEntry.phone,
+            now,
           );
-          const recentOtps = await otpRepo.find({
-            where: {
-              phone: adminEntry.phone,
-              createdAt: MoreThanOrEqual(fifteenMinAgo),
-            },
-            order: { createdAt: 'DESC', id: 'DESC' },
-          });
-          const totalWrong15m = recentOtps.reduce(
-            (sum, item) => sum + item.attempts,
-            0,
-          );
-          if (totalWrong15m >= MAX_WRONG_ATTEMPTS_15M_PER_PHONE) {
-            await this.auditService?.record(
-              {
-                actor: {
-                  name: adminEntry.name,
-                  phone: adminEntry.phone,
-                  ip: meta.ip,
-                  userAgent: meta.userAgent,
-                },
-                action: 'ADMIN_LOGIN_LOCKED',
-                entityType: 'AdminAuth',
-                note: 'Bị khoá 15 phút do nhập sai OTP >= 10 lần.',
-              },
-              manager,
-            );
+          if (lockState.locked) {
             return {
               ok: false,
               httpStatus: HttpStatus.TOO_MANY_REQUESTS,
@@ -391,6 +446,7 @@ export class AdminAuthService {
                 action: 'OTP_VERIFY_FAILED',
                 entityType: 'AdminAuth',
                 note: 'Không có mã OTP hiệu lực hoặc mã đã được sử dụng.',
+                createdAt: now,
               },
               manager,
             );
@@ -416,6 +472,7 @@ export class AdminAuthService {
                 entityType: 'AdminAuth',
                 entityId: activeOtp.id,
                 note: 'Mã OTP đã hết hạn 5 phút.',
+                createdAt: now,
               },
               manager,
             );
@@ -465,11 +522,28 @@ export class AdminAuthService {
                 entityType: 'AdminAuth',
                 entityId: activeOtp.id,
                 note: `Sai OTP (lần ${nextAttempts}/${MAX_WRONG_ATTEMPTS_PER_OTP}).`,
+                createdAt: now,
               },
               manager,
             );
 
-            if (totalWrong15m + 1 >= MAX_WRONG_ATTEMPTS_15M_PER_PHONE) {
+            if (lockState.wrongAttempts15m + 1 >= MAX_WRONG_ATTEMPTS_15M_PER_PHONE) {
+              // Ghi mốc khoá 15 phút kể từ lần nhập sai thứ 10
+              await this.auditService?.record(
+                {
+                  actor: {
+                    name: adminEntry.name,
+                    phone: adminEntry.phone,
+                    ip: meta.ip,
+                    userAgent: meta.userAgent,
+                  },
+                  action: 'ADMIN_LOGIN_LOCKED',
+                  entityType: 'AdminAuth',
+                  note: 'Bị khoá 15 phút do nhập sai OTP 10 lần trong 15 phút.',
+                  createdAt: now,
+                },
+                manager,
+              );
               return {
                 ok: false,
                 httpStatus: HttpStatus.TOO_MANY_REQUESTS,
@@ -518,6 +592,7 @@ export class AdminAuthService {
             tokenHash,
             phone: adminEntry.phone,
             adminName: adminEntry.name,
+            createdAt: now,
             lastActivityAt: now,
             expiresAt: new Date(now.getTime() + ADMIN_SESSION_MAX_MS),
             revokedAt: null,
@@ -538,6 +613,7 @@ export class AdminAuthService {
               entityType: 'AdminSession',
               entityId: savedSession.id,
               note: 'Đăng nhập quản trị thành công bằng SĐT + OTP.',
+              createdAt: now,
             },
             manager,
           );
@@ -569,6 +645,7 @@ export class AdminAuthService {
 
   /**
    * Kiểm tra phiên admin từ cookie (AUTH-08, AUTH-09, AUTH-12, EDGE-57, EDGE-59).
+   * Tiết chế ghi lastActivityAt (>= 60s mới cập nhật) và cho phép bỏ qua với endpoint polling ngầm.
    */
   async validateSession(
     rawToken: string | undefined | null,
@@ -603,7 +680,7 @@ export class AdminAuthService {
       return null;
     }
 
-    if (touchActivity) {
+    if (touchActivity && idleElapsed >= ADMIN_SESSION_TOUCH_INTERVAL_MS) {
       await sessionRepo.update({ id: session.id }, { lastActivityAt: now });
     }
 
@@ -661,6 +738,37 @@ export class AdminAuthService {
       entityType: 'AdminSession',
       entityId: session.id,
       note: 'Đăng xuất phiên quản trị.',
+      createdAt: now,
     });
+  }
+
+  /**
+   * Dọn dẹp OTP cũ (> 24h) và phiên đã hết hạn/thu hồi (> 7 ngày) để tránh phình bảng.
+   */
+  async purgeExpiredAuthRecords(
+    now = new Date(),
+  ): Promise<{ deletedOtps: number; deletedSessions: number }> {
+    const otpCutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const sessionCutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+    const otpRes = await this.dataSource
+      .getRepository(OtpCode)
+      .delete({ createdAt: LessThan(otpCutoff) });
+
+    const sessionRes = await this.dataSource
+      .getRepository(AdminSession)
+      .createQueryBuilder()
+      .delete()
+      .from(AdminSession)
+      .where('createdAt < :cutoff AND (revokedAt IS NOT NULL OR expiresAt < :now)', {
+        cutoff: sessionCutoff,
+        now,
+      })
+      .execute();
+
+    return {
+      deletedOtps: otpRes.affected ?? 0,
+      deletedSessions: sessionRes.affected ?? 0,
+    };
   }
 }

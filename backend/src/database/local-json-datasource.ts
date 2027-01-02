@@ -1,6 +1,5 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { Admin } from '../admin/entities/admin.entity.js';
 import { Category } from '../categories/entities/category.entity.js';
 import { OrderItem } from '../orders/entities/order-item.entity.js';
 import { Order } from '../orders/entities/order.entity.js';
@@ -12,7 +11,6 @@ type CollectionName =
   | 'products'
   | 'orders'
   | 'orderItems'
-  | 'admins'
   | 'siteSettings';
 
 type AnyRecord = Record<string, unknown>;
@@ -23,7 +21,6 @@ interface StoreSchema {
   products: AnyRecord[];
   orders: AnyRecord[];
   orderItems: AnyRecord[];
-  admins: AnyRecord[];
   siteSettings: AnyRecord[];
 }
 
@@ -34,14 +31,12 @@ function createEmptyStore(): StoreSchema {
       products: 0,
       orders: 0,
       orderItems: 0,
-      admins: 0,
       siteSettings: 0,
     },
     categories: [],
     products: [],
     orders: [],
     orderItems: [],
-    admins: [],
     siteSettings: [],
   };
 }
@@ -62,9 +57,6 @@ function resolveCollectionName(entity: unknown): CollectionName {
   ) {
     return 'orderItems';
   }
-  if (entity === Admin || (entity as { name?: string })?.name === 'Admin') {
-    return 'admins';
-  }
   if (
     entity === SiteSetting ||
     (entity as { name?: string })?.name === 'SiteSetting'
@@ -80,15 +72,8 @@ function hydrateRecord(collection: CollectionName, raw: AnyRecord): AnyRecord {
   const clone: AnyRecord = { ...raw };
   const dateFields: string[] = [];
 
-  if (
-    collection === 'products' ||
-    collection === 'orders' ||
-    collection === 'admins'
-  ) {
+  if (collection === 'products' || collection === 'orders') {
     dateFields.push('createdAt');
-  }
-  if (collection === 'admins') {
-    dateFields.push('lockedUntil');
   }
   if (collection === 'siteSettings') {
     dateFields.push('updatedAt');
@@ -123,10 +108,6 @@ function applyDefaults(collection: CollectionName, data: AnyRecord): AnyRecord {
     case 'orders':
       if (out.note === undefined) out.note = null;
       if (out.status === undefined) out.status = 'PENDING';
-      break;
-    case 'admins':
-      if (out.failedAttempts === undefined) out.failedAttempts = 0;
-      if (out.lockedUntil === undefined) out.lockedUntil = null;
       break;
     default:
       break;
@@ -519,7 +500,6 @@ export class LocalJsonDataSource {
         products: Array.isArray(parsed.products) ? parsed.products : [],
         orders: Array.isArray(parsed.orders) ? parsed.orders : [],
         orderItems: Array.isArray(parsed.orderItems) ? parsed.orderItems : [],
-        admins: Array.isArray(parsed.admins) ? parsed.admins : [],
         siteSettings: Array.isArray(parsed.siteSettings)
           ? parsed.siteSettings
           : [],
@@ -580,12 +560,7 @@ export class LocalJsonDataSource {
     this.store.counters[collection] = nextId;
     record.id = nextId;
 
-    if (
-      (collection === 'products' ||
-        collection === 'orders' ||
-        collection === 'admins') &&
-      !record.createdAt
-    ) {
+    if ((collection === 'products' || collection === 'orders') && !record.createdAt) {
       record.createdAt = now;
     }
     if (collection === 'siteSettings') {

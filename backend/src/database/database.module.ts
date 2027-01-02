@@ -11,11 +11,10 @@ import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { DataSource, EntityManager } from 'typeorm';
 import { AdminSession } from '../admin/entities/admin-session.entity.js';
-import { Admin } from '../admin/entities/admin.entity.js';
 import { OtpCode } from '../admin/entities/otp-code.entity.js';
 import { AuditLog } from '../audit/entities/audit-log.entity.js';
 import { Category } from '../categories/entities/category.entity.js';
-import { LOCAL_STORE_PATH, SQLITE_DB_PATH } from '../common/paths.js';
+import { SQLITE_DB_PATH } from '../common/paths.js';
 import { OrderItem } from '../orders/entities/order-item.entity.js';
 import { OrderStatusHistory } from '../orders/entities/order-status-history.entity.js';
 import { Order } from '../orders/entities/order.entity.js';
@@ -23,7 +22,6 @@ import { PaymentCode } from '../payments/entities/payment-code.entity.js';
 import { PaymentTransaction } from '../payments/entities/payment-transaction.entity.js';
 import { Product } from '../products/entities/product.entity.js';
 import { SiteSetting } from '../settings/entities/site-setting.entity.js';
-import { LocalJsonDataSource } from './local-json-datasource.js';
 
 const logger = new Logger('DatabaseModule');
 
@@ -35,7 +33,6 @@ export const ALL_ENTITIES = [
   OrderStatusHistory,
   PaymentCode,
   PaymentTransaction,
-  Admin,
   OtpCode,
   AdminSession,
   AuditLog,
@@ -72,26 +69,40 @@ export class DatabaseModule implements OnApplicationShutdown {
           provide: DataSource,
           inject: [ConfigService],
           useFactory: async (config: ConfigService) => {
-            const storePath =
-              process.env.LOCAL_STORE_FILE?.trim() || LOCAL_STORE_PATH;
+            const sqlitePath =
+              config.get<string>('DB_PATH', '').trim() || SQLITE_DB_PATH;
             const strictMode = config.get<string>('DB_STRICT', 'false') === 'true';
+            const synchronize =
+              config.get<string>('DB_SYNCHRONIZE', 'true') === 'true';
+            const entities = ALL_ENTITIES;
+
+            const openSqliteFallback = async (reason?: string) => {
+              await mkdir(dirname(sqlitePath), { recursive: true });
+              const sqliteDs = new DataSource({
+                type: 'better-sqlite3',
+                database: sqlitePath,
+                entities,
+                synchronize,
+                enableWAL: true,
+              });
+              await sqliteDs.initialize();
+              await ensureCustomDatabaseIndexes(sqliteDs);
+              if (reason) {
+                logger.warn(`${reason} -> Chuyển sang SQLite cục bộ (${sqlitePath}).`);
+              } else {
+                logger.log(`Đã kết nối thành công TypeORM -> SQLite (${sqlitePath}).`);
+              }
+              return sqliteDs;
+            };
 
             if (!strictMode && process.env.DB_OFFLINE_FALLBACK === 'true') {
-              const localDs = new LocalJsonDataSource(storePath);
-              await localDs.initialize();
-              logger.log(
-                `Đang sử dụng kho dữ liệu cục bộ JSON: ${storePath}`,
-              );
-              return localDs as unknown as DataSource;
+              return openSqliteFallback('Chế độ DB_OFFLINE_FALLBACK=true');
             }
 
             const dbType = config
               .get<string>('DB_TYPE', 'postgres')
               .trim()
               .toLowerCase();
-            const synchronize =
-              config.get<string>('DB_SYNCHRONIZE', 'true') === 'true';
-            const entities = ALL_ENTITIES;
 
             if (
               dbType === 'postgres' ||
@@ -141,32 +152,14 @@ export class DatabaseModule implements OnApplicationShutdown {
                 process.env.DB_OFFLINE_FALLBACK = 'true';
                 const msg =
                   error instanceof Error ? error.message : String(error);
-                logger.warn(
-                  `TypeORM không thể kết nối PostgreSQL (${msg}) -> Chuyển sang kho lưu trữ JSON cục bộ (${storePath}).`,
+                return openSqliteFallback(
+                  `TypeORM không thể kết nối PostgreSQL (${msg})`,
                 );
-                const localDs = new LocalJsonDataSource(storePath);
-                await localDs.initialize();
-                return localDs as unknown as DataSource;
               }
             }
 
             if (dbType === 'sqlite' || dbType === 'better-sqlite3') {
-              const sqlitePath =
-                config.get<string>('DB_PATH', '').trim() || SQLITE_DB_PATH;
-              await mkdir(dirname(sqlitePath), { recursive: true });
-              const sqliteDs = new DataSource({
-                type: 'better-sqlite3',
-                database: sqlitePath,
-                entities,
-                synchronize,
-                enableWAL: true,
-              });
-              await sqliteDs.initialize();
-              await ensureCustomDatabaseIndexes(sqliteDs);
-              logger.log(
-                `Đã kết nối thành công TypeORM -> SQLite (${sqlitePath}).`,
-              );
-              return sqliteDs;
+              return openSqliteFallback();
             }
 
             const sqlDs = new DataSource({
@@ -197,12 +190,9 @@ export class DatabaseModule implements OnApplicationShutdown {
               process.env.DB_OFFLINE_FALLBACK = 'true';
               const msg =
                 error instanceof Error ? error.message : String(error);
-              logger.warn(
-                `TypeORM không thể đăng nhập SQL Server (${msg}) -> Chuyển sang kho lưu trữ JSON cục bộ (${storePath}).`,
+              return openSqliteFallback(
+                `TypeORM không thể đăng nhập SQL Server (${msg})`,
               );
-              const localDs = new LocalJsonDataSource(storePath);
-              await localDs.initialize();
-              return localDs as unknown as DataSource;
             }
           },
         },

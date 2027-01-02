@@ -1,9 +1,16 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import type { Request } from 'express';
+import {
+  DEFAULT_INSECURE_JWT_SECRET,
+  MIN_JWT_SECRET_LENGTH,
+} from '../common/env-config.util.js';
 
 export const ADMIN_COOKIE_NAME = 'omnishop_admin_token';
 // Hết hạn sau 30 phút không thao tác, thời hạn tuyệt đối tối đa 12 giờ (AUTH-08)
 export const ADMIN_SESSION_IDLE_MS = 30 * 60 * 1000;
 export const ADMIN_SESSION_MAX_MS = 12 * 60 * 60 * 1000;
+// Chỉ cập nhật lastActivityAt khi cách lần ghi trước >= 60 giây để giảm tải ghi DB
+export const ADMIN_SESSION_TOUCH_INTERVAL_MS = 60 * 1000;
 
 export interface AdminSessionPayload {
   sessionId: number;
@@ -12,10 +19,19 @@ export interface AdminSessionPayload {
 }
 
 export function getJwtSecret(): string {
-  const secret = process.env.JWT_SECRET?.trim();
-  return secret && secret.length > 0
-    ? secret
-    : 'omnishop_change_this_secret_key_2026';
+  const secret = process.env.JWT_SECRET?.trim() || '';
+  if (process.env.NODE_ENV === 'production') {
+    if (
+      secret.length < MIN_JWT_SECRET_LENGTH ||
+      secret === DEFAULT_INSECURE_JWT_SECRET
+    ) {
+      throw new Error(
+        'JWT_SECRET không hợp lệ cho môi trường production (phải dài tối thiểu 32 ký tự và khác giá trị mặc định).',
+      );
+    }
+    return secret;
+  }
+  return secret.length > 0 ? secret : DEFAULT_INSECURE_JWT_SECRET;
 }
 
 export function generateRawSessionToken(): string {
@@ -64,4 +80,14 @@ export function extractCookieValue(
     }
   }
   return undefined;
+}
+
+export function getAdminCookieFromRequest(req: Request): string | undefined {
+  const cookiesRecord = req.cookies as
+    | Record<string, string | undefined>
+    | undefined;
+  return (
+    cookiesRecord?.[ADMIN_COOKIE_NAME] ??
+    extractCookieValue(req.headers?.cookie, ADMIN_COOKIE_NAME)
+  );
 }

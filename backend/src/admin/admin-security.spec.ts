@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   ExecutionContext,
-  HttpException,
   HttpStatus,
   ServiceUnavailableException,
   UnauthorizedException,
@@ -19,6 +18,7 @@ import {
   normalizeVietnamesePhone,
   parseAdminUsers,
   parseTrustedEmails,
+  validateOperationalEnv,
 } from '../common/env-config.util.js';
 import {
   ALL_ENTITIES,
@@ -34,9 +34,9 @@ import { SettingsService } from '../settings/settings.service.js';
 import { AdminAuthService } from './admin-auth.service.js';
 import { AdminSession } from './entities/admin-session.entity.js';
 import { OtpCode } from './entities/otp-code.entity.js';
-import { AdminAuthGuard } from './guards/admin-auth.guard.js';
+import { AdminAuthGuard, extractRequestIp } from './guards/admin-auth.guard.js';
 import { detectImageMagicBytes } from './magic-bytes.util.js';
-import { ADMIN_COOKIE_NAME } from './token.util.js';
+import { ADMIN_COOKIE_NAME, getJwtSecret } from './token.util.js';
 
 describe('Stage 1 — Env Config, Phone+OTP Auth, Mail, Audit, Catalog & Settings', () => {
   let tempDir: string;
@@ -129,7 +129,7 @@ describe('Stage 1 — Env Config, Phone+OTP Auth, Mail, Audit, Catalog & Setting
         { ip: '1.1.1.1' },
         new Date(t0.getTime() + 20_000),
       ),
-    ).rejects.toMatchObject({ status: HttpStatus.TOO_MANY_REQUESTS } satisfies Partial<HttpException>);
+    ).rejects.toMatchObject({ status: HttpStatus.TOO_MANY_REQUESTS });
 
     // EDGE-51: Nhập sai OTP -> 401, không gửi email
     const wrongCode = sentOtps[0] === '000000' ? '111111' : '000000';
@@ -175,7 +175,7 @@ describe('Stage 1 — Env Config, Phone+OTP Auth, Mail, Audit, Catalog & Setting
     ).toBeNull();
   });
 
-  it('invalidates OTP on SMTP error (EDGE-50) and enforces 5-wrong-attempt invalidation & 10-wrong lockout (EDGE-51, EDGE-55)', async () => {
+  it('deletes OTP on SMTP error so retry is not blocked by 60s cooldown (EDGE-50) and enforces full 15-minute lockout from 10th wrong attempt (EDGE-51, EDGE-55)', async () => {
     const failingMail = {
       sendAdminOtpEmail: vi
         .fn()
@@ -186,39 +186,39 @@ describe('Stage 1 — Env Config, Phone+OTP Auth, Mail, Audit, Catalog & Setting
     } as unknown as MailService;
 
     const authService = new AdminAuthService(ds, failingMail, auditService);
-    const t0 = new Date('2026-12-31T11:00:00.000Z');
+    const t0 = new Date('2026-12-31T10:00:00.000Z');
 
-    // EDGE-50: SMTP lỗi -> 503 và OTP vừa sinh bị vô hiệu ngay
+    // EDGE-50: SMTP lỗi -> 503 và xoá dòng OTP để thử lại ngay không dính cooldown 60s
     await expect(
       authService.requestOtp({ phone: '0912345678' }, { ip: '2.2.2.2' }, t0),
     ).rejects.toThrow(ServiceUnavailableException);
-    const otpAfterFail = await ds.getRepository(OtpCode).findOne({
-      where: { phone: '0912345678' },
-    });
-    expect(otpAfterFail?.consumedAt).not.toBeNull();
+    expect(
+      await ds.getRepository(OtpCode).count({ where: { phone: '0912345678' } }),
+    ).toBe(0);
 
-    // Xin OTP thứ 2 sau 65s và nhập sai 5 lần -> OTP bị vô hiệu
-    const t1 = new Date(t0.getTime() + 65_000);
+    // Thử lại ngay sau 5 giây -> thành công (không bị kẹt cooldown 60s)
+    const t1 = new Date(t0.getTime() + 5_000);
     await authService.requestOtp({ phone: '0912345678' }, { ip: '2.2.2.2' }, t1);
+    // Sai 5 lần ở phút 10:04 -> vô hiệu OTP #1
     for (let i = 0; i < 5; i++) {
       await expect(
         authService.verifyOtp(
           { phone: '0912345678', code: '999999' },
           { ip: '2.2.2.2' },
-          new Date(t1.getTime() + 5_000 + i * 1000),
+          new Date('2026-12-31T10:04:00.000Z'),
         ),
       ).rejects.toThrow(UnauthorizedException);
     }
 
-    // Xin OTP thứ 3 sau 65s và nhập sai thêm 5 lần (tổng 10 lần/15p) -> 429 khóa 15 phút
-    const t2 = new Date(t1.getTime() + 65_000);
+    // Xin OTP #2 lúc 10:06 và nhập sai 5 lần lúc 10:10 -> lần thứ 10 kích hoạt khoá 15 phút (đến 10:25)
+    const t2 = new Date('2026-12-31T10:06:00.000Z');
     await authService.requestOtp({ phone: '0912345678' }, { ip: '2.2.2.2' }, t2);
     for (let i = 0; i < 4; i++) {
       await expect(
         authService.verifyOtp(
           { phone: '0912345678', code: '888888' },
           { ip: '2.2.2.2' },
-          new Date(t2.getTime() + 5_000 + i * 1000),
+          new Date('2026-12-31T10:10:00.000Z'),
         ),
       ).rejects.toThrow(UnauthorizedException);
     }
@@ -226,9 +226,175 @@ describe('Stage 1 — Env Config, Phone+OTP Auth, Mail, Audit, Catalog & Setting
       authService.verifyOtp(
         { phone: '0912345678', code: '888888' },
         { ip: '2.2.2.2' },
-        new Date(t2.getTime() + 10_000),
+        new Date('2026-12-31T10:10:00.000Z'),
       ),
     ).rejects.toMatchObject({ status: HttpStatus.TOO_MANY_REQUESTS });
+
+    // Lúc 10:16 (đã quá 15p từ OTP #1 createdAt 10:00, nhưng mới 6p từ lần sai thứ 10) -> VẪN PHẢI BỊ KHOÁ 429
+    await expect(
+      authService.requestOtp(
+        { phone: '0912345678' },
+        { ip: '2.2.2.2' },
+        new Date('2026-12-31T10:16:00.000Z'),
+      ),
+    ).rejects.toMatchObject({ status: HttpStatus.TOO_MANY_REQUESTS });
+
+    // Lúc 10:25:01 (đủ 15 phút sau mốc khoá 10:10) -> mở khoá bình thường
+    const unlocked = await authService.requestOtp(
+      { phone: '0912345678' },
+      { ip: '2.2.2.2' },
+      new Date('2026-12-31T10:25:01.000Z'),
+    );
+    expect(unlocked.sent).toBe(true);
+  });
+
+  it('ignores spoofed X-Forwarded-For, blocks wildcard CORS / default JWT_SECRET in production, and enforces DB IP/phone rate limits, OTP expiry, 12h max session & cleanup', async () => {
+    // Audit #1: extractRequestIp bỏ qua X-Forwarded-For giả mạo
+    const fakeReq = {
+      ip: '203.0.113.10',
+      headers: { 'x-forwarded-for': '1.2.3.4, 5.6.7.8' },
+      socket: { remoteAddress: '127.0.0.1' },
+    };
+    expect(extractRequestIp(fakeReq as never)).toBe('203.0.113.10');
+
+    // Audit #2 & #3: production chặn JWT_SECRET mặc định/yếu và CORS_ORIGIN=*
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevJwt = process.env.JWT_SECRET;
+    const prevCors = process.env.CORS_ORIGIN;
+    try {
+      process.env.NODE_ENV = 'production';
+      process.env.JWT_SECRET = 'omnishop_change_this_secret_key_2026';
+      process.env.CORS_ORIGIN = '*';
+      expect(() => getJwtSecret()).toThrow();
+      const prodCheck = validateOperationalEnv(false);
+      expect(prodCheck.valid).toBe(false);
+      expect(prodCheck.missing.some((m) => m.includes('JWT_SECRET'))).toBe(true);
+      expect(prodCheck.missing.some((m) => m.includes('CORS_ORIGIN'))).toBe(true);
+    } finally {
+      process.env.NODE_ENV = prevNodeEnv;
+      process.env.JWT_SECRET = prevJwt;
+      process.env.CORS_ORIGIN = prevCors;
+    }
+
+    let lastOtp = '';
+    const mockMail = {
+      sendAdminOtpEmail: vi.fn(async (p: { otpCode: string }) => {
+        lastOtp = p.otpCode;
+        return { deliveredTo: ['owner@example.com'] };
+      }),
+    } as unknown as MailService;
+    const authService = new AdminAuthService(ds, mockMail, auditService);
+    const baseTime = new Date('2027-01-01T08:00:00.000Z');
+
+    // Audit #6: Spam 20 lần SĐT lạ từ cùng IP -> lần thứ 21 bị chặn 429 TRƯỚC cả kiểm tra ADMIN_USERS
+    for (let i = 0; i < 20; i++) {
+      await expect(
+        authService.requestOtp(
+          { phone: '0900000000' },
+          { ip: '198.51.100.7' },
+          new Date(baseTime.getTime() + i * 1000),
+        ),
+      ).rejects.toThrow(UnauthorizedException);
+    }
+    await expect(
+      authService.requestOtp(
+        { phone: '0962835015' },
+        { ip: '198.51.100.7' },
+        new Date(baseTime.getTime() + 25_000),
+      ),
+    ).rejects.toMatchObject({ status: HttpStatus.TOO_MANY_REQUESTS });
+
+    // EDGE-54: 5 lần/giờ/SĐT -> lần thứ 6 bị chặn 429
+    for (let i = 0; i < 5; i++) {
+      await authService.requestOtp(
+        { phone: '0962835015' },
+        { ip: '198.51.100.8' },
+        new Date(baseTime.getTime() + i * 65_000),
+      );
+    }
+    await expect(
+      authService.requestOtp(
+        { phone: '0962835015' },
+        { ip: '198.51.100.8' },
+        new Date(baseTime.getTime() + 5 * 65_000),
+      ),
+    ).rejects.toMatchObject({ status: HttpStatus.TOO_MANY_REQUESTS });
+
+    // EDGE-52: OTP quá hạn 5 phút bị từ chối
+    const otpIssuedAt = new Date(baseTime.getTime() + 4 * 65_000);
+    await expect(
+      authService.verifyOtp(
+        { phone: '0962835015', code: lastOtp },
+        { ip: '198.51.100.8' },
+        new Date(otpIssuedAt.getTime() + 5 * 60 * 1000 + 1000),
+      ),
+    ).rejects.toThrow(UnauthorizedException);
+
+    // AUTH-08 & Audit #7: touchActivity=false không reset idle; quá hạn 12 giờ bị thu hồi
+    const loginTime = new Date('2027-01-01T10:00:00.000Z');
+    await authService.requestOtp(
+      { phone: '0912345678' },
+      { ip: '198.51.100.9' },
+      loginTime,
+    );
+    const { rawToken } = await authService.verifyOtp(
+      { phone: '0912345678', code: lastOtp },
+      { ip: '198.51.100.9' },
+      new Date(loginTime.getTime() + 1000),
+    );
+
+    // Polling ngầm (touchActivity=false) ở phút +20 không kéo dài hạn idle
+    expect(
+      await authService.validateSession(
+        rawToken,
+        false,
+        new Date(loginTime.getTime() + 20 * 60 * 1000),
+      ),
+    ).not.toBeNull();
+    // Đến phút +31 vẫn hết hạn (không bị polling kéo dài!)
+    expect(
+      await authService.validateSession(
+        rawToken,
+        false,
+        new Date(loginTime.getTime() + 31 * 60 * 1000),
+      ),
+    ).toBeNull();
+
+    // Phiên mới vượt quá thời hạn tuyệt đối 12 giờ bị thu hồi dù đang thao tác liên tục
+    const loginTime2 = new Date('2027-01-01T11:00:00.000Z');
+    await authService.requestOtp(
+      { phone: '0912345678' },
+      { ip: '198.51.100.9' },
+      loginTime2,
+    );
+    const session2 = await authService.verifyOtp(
+      { phone: '0912345678', code: lastOtp },
+      { ip: '198.51.100.9' },
+      new Date(loginTime2.getTime() + 1000),
+    );
+    // Đẩy lastActivityAt lên giờ +11h50m (vẫn hợp lệ)
+    expect(
+      await authService.validateSession(
+        session2.rawToken,
+        true,
+        new Date(loginTime2.getTime() + 25 * 60 * 1000),
+      ),
+    ).not.toBeNull();
+    // Kiểm tra quá mốc 12 giờ tuyệt đối -> bị từ chối
+    expect(
+      await authService.validateSession(
+        session2.rawToken,
+        true,
+        new Date(loginTime2.getTime() + 12 * 60 * 60 * 1000 + 2000),
+      ),
+    ).toBeNull();
+
+    // Audit #10: purgeExpiredAuthRecords dọn OTP cũ (>24h) & session hết hạn (>7 ngày)
+    const purged = await authService.purgeExpiredAuthRecords(
+      new Date('2027-01-15T00:00:00.000Z'),
+    );
+    expect(purged.deletedOtps).toBeGreaterThan(0);
+    expect(purged.deletedSessions).toBeGreaterThan(0);
   });
 
   it('prevents concurrent OTP request & concurrent OTP verification races (CONC-13, EDGE-85, EDGE-86)', async () => {

@@ -2,6 +2,23 @@ import { Logger } from '@nestjs/common';
 
 const logger = new Logger('EnvConfig');
 
+export const DEFAULT_INSECURE_JWT_SECRET =
+  'omnishop_change_this_secret_key_2026';
+export const MIN_JWT_SECRET_LENGTH = 32;
+
+export function parseAllowedCorsOrigins(raw: string | undefined): {
+  origins: string[];
+  hasWildcard: boolean;
+} {
+  const parts = (raw ?? '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  const hasWildcard = parts.some((o) => o === '*' || o.toLowerCase() === 'reflect');
+  const origins = parts.filter((o) => o !== '*' && o.toLowerCase() !== 'reflect');
+  return { origins, hasWildcard };
+}
+
 export interface AdminUserEntry {
   phone: string;
   name: string;
@@ -208,12 +225,30 @@ export function validateOperationalEnv(
     if ((process.env.DB_TYPE || 'postgres').trim().toLowerCase() !== 'postgres') {
       missing.push('DB_TYPE=postgres');
     }
+    const jwtSecret = process.env.JWT_SECRET?.trim() || '';
+    if (
+      jwtSecret.length < MIN_JWT_SECRET_LENGTH ||
+      jwtSecret === DEFAULT_INSECURE_JWT_SECRET
+    ) {
+      missing.push('JWT_SECRET (>=32 ký tự, khác mặc định)');
+    }
+    const corsParsed = parseAllowedCorsOrigins(process.env.CORS_ORIGIN);
+    if (corsParsed.hasWildcard || corsParsed.origins.length === 0) {
+      missing.push('CORS_ORIGIN (danh sách domain cụ thể, không dùng *)');
+    }
     const pay = getPaymentGatewayEnvConfig();
     if (!pay.sepayApiKey) missing.push('SEPAY_API_KEY');
     if (!pay.bankCode || !pay.accountNumber || !pay.accountName) {
       missing.push('PAYMENT_BANK_CODE/PAYMENT_ACCOUNT_NUMBER/PAYMENT_ACCOUNT_NAME');
     }
   } else {
+    const jwtSecret = process.env.JWT_SECRET?.trim() || '';
+    if (
+      jwtSecret.length < MIN_JWT_SECRET_LENGTH ||
+      jwtSecret === DEFAULT_INSECURE_JWT_SECRET
+    ) {
+      warnings.push('JWT_SECRET đang dùng giá trị yếu/mặc định (chỉ chấp nhận ở dev).');
+    }
     const pay = getPaymentGatewayEnvConfig();
     if (!pay.sepayApiKey) {
       warnings.push('Chưa cấu hình SEPAY_API_KEY (chế độ dev).');

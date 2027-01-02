@@ -55,10 +55,10 @@ services:
       DB_SYNCHRONIZE: "true"
       DB_STRICT: "true"
       LEGACY_SQLITE_PATH: /app/data/omnishop.sqlite
-      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      CORS_ORIGIN: ${CORS_ORIGIN:-https://omnishop.vn}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       APP_BASE_URL: ${APP_BASE_URL:-https://omnishop.vn}
-      JWT_SECRET: ${JWT_SECRET:-omnishop_change_this_secret_key_2026}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set (>=32 chars)}
       ADMIN_USERS: ${ADMIN_USERS:-}
       TRUSTED_EMAILS: ${TRUSTED_EMAILS:-}
       SMTP_HOST: ${SMTP_HOST:-}

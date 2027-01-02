@@ -13,15 +13,19 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { useSiteSettings } from '../context/SiteSettingsContext';
-import { adminGetMe, adminLogout, adminSaveSettings } from '../services/api';
+import {
+  adminGetMe,
+  adminLogout,
+  adminSaveSettings,
+  type AdminSessionUser,
+} from '../services/api';
 import { AdminLogin } from './AdminLogin';
 import { BannersAndStoryTab } from './BannersAndStoryTab';
 import { BrandAndContactTab } from './BrandAndContactTab';
 import { ContentAndTemplatesTab } from './ContentAndTemplatesTab';
 import { ProductsAndStockTab } from './ProductsAndStockTab';
-import { SecurityTab } from './SecurityTab';
 
-type AdminTabId = 'catalog' | 'brand' | 'banners' | 'content' | 'security';
+type AdminTabId = 'catalog' | 'brand' | 'banners' | 'content';
 
 interface ToastState {
   id: number;
@@ -68,13 +72,6 @@ const ADMIN_TABS: Array<{
     subtitle: 'FAQ, Đặt cỗ, Tết 2027 & mẫu đơn',
     icon: FileText,
   },
-  {
-    id: 'security',
-    label: 'Tài khoản & Mật khẩu',
-    mobileLabel: 'Mật khẩu',
-    subtitle: 'Đổi mật khẩu quản trị',
-    icon: ShieldCheck,
-  },
 ];
 
 export function AdminApp({ onNavigateHome }: AdminAppProps) {
@@ -82,8 +79,8 @@ export function AdminApp({ onNavigateHome }: AdminAppProps) {
     useSiteSettings();
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
-  const [username, setUsername] = useState('admin');
-  const [offlineDemo, setOfflineDemo] = useState(false);
+  const [adminUser, setAdminUser] = useState<AdminSessionUser | null>(null);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [togglingTheme, setTogglingTheme] = useState(false);
 
   const [activeTab, setActiveTab] = useState<AdminTabId>('catalog');
@@ -118,8 +115,9 @@ export function AdminApp({ onNavigateHome }: AdminAppProps) {
       .then((res) => {
         if (!active) return;
         setAuthenticated(Boolean(res.authenticated));
-        if (res.username) setUsername(res.username);
-        setOfflineDemo(Boolean(res.offlineDemo));
+        if (res.authenticated && res.phone) {
+          setAdminUser({ phone: res.phone, name: res.name || res.phone });
+        }
       })
       .catch(() => {
         if (!active) return;
@@ -129,14 +127,25 @@ export function AdminApp({ onNavigateHome }: AdminAppProps) {
         if (active) setCheckingAuth(false);
       });
 
+    // AUTH-09: Khi phiên hết hạn (401) tự động chuyển về màn hình đăng nhập kèm cảnh báo
+    const onUnauthorized = () => {
+      setAuthenticated(false);
+      setAdminUser(null);
+      setSessionNotice(
+        'Phiên đăng nhập đã hết hạn sau 30 phút không thao tác hoặc bị thu hồi. Vui lòng đăng nhập lại bằng OTP.',
+      );
+    };
+    window.addEventListener('omnishop-admin-unauthorized', onUnauthorized);
+
     return () => {
       active = false;
+      window.removeEventListener('omnishop-admin-unauthorized', onUnauthorized);
     };
   }, []);
 
-  const handleLoginSuccess = (res: { username: string; offlineDemo?: boolean }) => {
-    setUsername(res.username || 'admin');
-    setOfflineDemo(Boolean(res.offlineDemo));
+  const handleLoginSuccess = (user: AdminSessionUser) => {
+    setAdminUser(user);
+    setSessionNotice(null);
     setAuthenticated(true);
     void refreshSettings();
   };
@@ -148,6 +157,7 @@ export function AdminApp({ onNavigateHome }: AdminAppProps) {
       // Đảm bảo đăng xuất phía giao diện ngay cả khi mất kết nối tạm thời
     } finally {
       setAuthenticated(false);
+      setAdminUser(null);
       setActiveTab('catalog');
     }
   };
@@ -210,11 +220,15 @@ export function AdminApp({ onNavigateHome }: AdminAppProps) {
       <AdminLogin
         onLoginSuccess={handleLoginSuccess}
         onNavigateHome={onNavigateHome}
+        sessionNotice={sessionNotice}
       />
     );
   }
 
-  const isOfflineMode = offlineDemo || fromFallback;
+  const isOfflineMode = fromFallback;
+  const adminDisplayLabel = adminUser
+    ? `${adminUser.name} (${adminUser.phone})`
+    : 'Quản trị viên';
   const currentTabMeta =
     ADMIN_TABS.find((t) => t.id === activeTab) ?? ADMIN_TABS[0];
 
@@ -316,7 +330,7 @@ export function AdminApp({ onNavigateHome }: AdminAppProps) {
                   : 'Đã kết nối máy chủ SQL / API'}
               </p>
               <p className="m-0 mt-0.5 text-[11px] text-[#FAF7F2]/55 truncate">
-                Tài khoản: {username}
+                {adminDisplayLabel}
               </p>
             </div>
           </div>
@@ -367,7 +381,7 @@ export function AdminApp({ onNavigateHome }: AdminAppProps) {
                 />
               </div>
               <p className="m-0 text-[10.5px] text-[#FAF7F2]/60 truncate">
-                Studio Quản Trị · {username}
+                Studio Quản Trị · {adminDisplayLabel}
               </p>
             </div>
           </div>
@@ -511,14 +525,6 @@ export function AdminApp({ onNavigateHome }: AdminAppProps) {
           {activeTab === 'banners' && <BannersAndStoryTab showToast={showToast} />}
           {activeTab === 'content' && (
             <ContentAndTemplatesTab showToast={showToast} />
-          )}
-          {activeTab === 'security' && (
-            <SecurityTab
-              username={username}
-              offlineDemo={isOfflineMode}
-              onLogout={handleLogout}
-              showToast={showToast}
-            />
           )}
         </main>
       </div>
